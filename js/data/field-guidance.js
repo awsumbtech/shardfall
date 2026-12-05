@@ -1,0 +1,129 @@
+"use strict";
+
+// Field guidance catalog: art sheets and placements for the Act 1 guidance
+// objects (GuidanceLandmark, BreadcrumbTrail, DashEdge, InteractGlint).
+// Moving a light or adding a dash edge is a row here, not code. This file
+// fills SF.FieldFeelData.guidance (the FieldFeelData shell is a counted
+// assign in js/data.js). The objects and sw.js read this same row.
+(function (root) {
+  var DIR = "assets/field/guidance/";
+
+  // Sheets as delivered (Game Art & Motion, Dec 5 2026). Frames run left
+  // to right in one row; anchor is in art pixels inside one cell.
+  var art = {
+    great_lamp: {
+      version: "v1",
+      sheets: {
+        unlit: { file: "unlit.png", cell: [48, 112], frames: 1, fps: 0, anchor: [24, 111] },
+        lit_loop: { file: "lit_loop.png", cell: [48, 112], frames: 4, fps: 4, anchor: [24, 111] }
+      }
+    },
+    breadcrumb_light: {
+      // v2 is current; v1 stays in the repo beside it.
+      version: "v2",
+      sheets: {
+        lit: { file: "lit.png", cell: [16, 16], frames: 4, fps: 5, anchor: [8, 15] }
+      }
+    },
+    dash_edge: {
+      version: "v1",
+      sheets: {
+        // east runs east-west (an edge you cross going north or south);
+        // ns runs north-south (an edge you cross going east or west).
+        east: { file: "east.png", cell: [32, 16], frames: 4, fps: 3, anchor: [16, 8] },
+        ns: { file: "ns.png", cell: [16, 32], frames: 4, fps: 3, anchor: [8, 16] }
+      }
+    },
+    interact_glint: {
+      version: "v1",
+      sheets: {
+        glint: { file: "glint.png", cell: [16, 16], frames: 4, fps: 8, anchor: [8, 8] }
+      }
+    }
+  };
+
+  // Loop lengths differ on purpose (lamp 1.0 s, lights 0.8 s, edge 1.33 s,
+  // glint 0.5 s) so nothing on screen pulses in step.
+  var landmark = {
+    art: "great_lamp",
+    islands: ["emberhold"],
+    // Base anchor sits on SF.LAMP plus this offset, in world pixels.
+    dx: 0,
+    dy: 0,
+    unlit: "unlit",
+    lit: "lit_loop",
+    // The lighting cutscene shows the lit lamp once its flare passes this.
+    flareLitAt: 0.35
+  };
+
+  var breadcrumbs = {
+    art: "breadcrumb_light",
+    sheet: "lit",
+    island: "emberhold",
+    // Each light starts its loop this much later than the one before, so
+    // the trail flickers out of step.
+    phaseStepS: 0.29,
+    // Wake stones -> Maren's cottage -> the Great Lamp -> the span edge.
+    // Sampled along the dirt road (the paths layer of emberhold.tmj), set
+    // just beside it so they never stand in the walkway.
+    points: [
+      { x: 954, y: 1042 },
+      { x: 1088, y: 930 },
+      { x: 1200, y: 802 },
+      { x: 1336, y: 710 },
+      { x: 1202, y: 616 },
+      { x: 1177, y: 404 },
+      { x: 1248, y: 704 },
+      { x: 1472, y: 584 },
+      { x: 1582, y: 384 },
+      { x: 1606, y: 312 },
+      { x: 1744, y: 336 },
+      { x: 1868, y: 305 }
+    ]
+  };
+
+  var dashEdges = {
+    art: "dash_edge",
+    island: "emberhold",
+    points: [
+      // The teach gap east of the lamp: a north-south edge at the span.
+      { id: "teach-gap", x: 1974, y: 280, sheet: "ns" }
+    ]
+  };
+
+  var glint = {
+    art: "interact_glint",
+    sheet: "glint",
+    // Fade in over this many seconds when something comes into reach.
+    fadeInS: 0.15,
+    // Same as the old ring: no glint when you stand on the thing.
+    hideWithinPx: 22,
+    // How far above the thing's point the glint floats, by interact kind.
+    liftPx: { npc: 44, lamp: 120, text: 18, chest: 18, other: 18 }
+  };
+
+  var precache = [];
+  var id, sheet, row;
+  for (id in art) {
+    if (!Object.prototype.hasOwnProperty.call(art, id)) continue;
+    row = art[id];
+    for (sheet in row.sheets) {
+      if (!Object.prototype.hasOwnProperty.call(row.sheets, sheet)) continue;
+      row.sheets[sheet].path = DIR + id + "/" + row.version + "/" + row.sheets[sheet].file;
+      precache.push(row.sheets[sheet].path);
+    }
+  }
+
+  var sf = root.SF || (root.SF = {});
+  var dest = sf.FieldFeelData;
+  if (!dest) dest = sf.FieldFeelData = {};
+  dest.guidance = {
+    dir: DIR,
+    art: art,
+    landmark: landmark,
+    breadcrumbs: breadcrumbs,
+    dashEdges: dashEdges,
+    glint: glint,
+    precache: precache
+  };
+})(typeof window !== "undefined" ? window : self);

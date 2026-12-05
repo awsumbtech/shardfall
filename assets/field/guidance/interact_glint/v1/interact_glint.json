@@ -1,0 +1,22 @@
+{
+ "id": "interact_glint",
+ "version": "v1",
+ "layout": "frames are laid out left to right in one row; frame i is at x = i*cell_w",
+ "anchor_origin": "top-left of one cell, in art pixels, anchor pixel is (x,y)",
+ "files": {
+  "glint.png": {
+   "cell": [
+    16,
+    16
+   ],
+   "frames": 4,
+   "fps": 8,
+   "anchor": [
+    8,
+    8
+   ],
+   "loop": true,
+   "role": "4-frame sparkle, centre anchor"
+  }
+ }
+}

@@ -74,7 +74,23 @@ SF.entityList = function (s) {
     if (item.kind === "shard" && SF.state && SF.state.player && SF.dist(SF.state.player.x, SF.state.player.y, item.x, item.y) > 96) return;
     list.push({ y: item.y, draw: function (ctx) { SF.drawPickup(ctx, item, false); } });
   });
-  list.push({ y: SF.LAMP.y, draw: function (ctx) { SF.drawLampCrystal(ctx, lit); } });
+  // GuidanceLandmark attach point: the Great Lamp as real art. The old
+  // lamp draws only while the landmark's art is not loaded.
+  var landmark = SF.game && SF.game.guidanceLandmark;
+  if (landmark) landmark.attach(SF.game);
+  list.push({
+    y: SF.LAMP.y,
+    draw: function (ctx) {
+      if (landmark && landmark.draw(ctx, lit)) return;
+      SF.drawLampCrystal(ctx, lit);
+    }
+  });
+  // BreadcrumbTrail attach point: the lit route lights, y-sorted here.
+  var trail = SF.game && SF.game.breadcrumbTrail;
+  if (trail) {
+    trail.attach(SF.game);
+    trail.entries(list);
+  }
   SF.NPCS.forEach(function (n) {
     if (SF.npcHidden && SF.npcHidden(n)) return;
     var feet = SF.actorFeet ? SF.actorFeet(n) : null;

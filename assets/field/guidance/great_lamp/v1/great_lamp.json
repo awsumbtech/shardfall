@@ -1,0 +1,51 @@
+{
+ "id": "great_lamp",
+ "version": "v1",
+ "layout": "frames are laid out left to right in one row; frame i is at x = i*cell_w",
+ "anchor_origin": "top-left of one cell, in art pixels, anchor pixel is (x,y)",
+ "world_anchor_note": "base at world (1616,192)",
+ "files": {
+  "unlit.png": {
+   "cell": [
+    48,
+    112
+   ],
+   "frames": 1,
+   "fps": 0,
+   "anchor": [
+    24,
+    111
+   ],
+   "loop": false,
+   "role": "unlit lamp"
+  },
+  "lit.png": {
+   "cell": [
+    48,
+    112
+   ],
+   "frames": 1,
+   "fps": 0,
+   "anchor": [
+    24,
+    111
+   ],
+   "loop": false,
+   "role": "lit lamp, still (frame 0 of the loop)"
+  },
+  "lit_loop.png": {
+   "cell": [
+    48,
+    112
+   ],
+   "frames": 4,
+   "fps": 4,
+   "anchor": [
+    24,
+    111
+   ],
+   "loop": true,
+   "role": "lit slow ember loop, 4 frames left to right"
+  }
+ }
+}
