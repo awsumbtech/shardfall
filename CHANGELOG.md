@@ -2,6 +2,10 @@
 
 Notes for someone playing, not a patch log of every file.
 
+## v0.4.45
+
+The Great Lamp, the road lights, the gap glow and the sparkle now show on the live site. They were already in the game; the published pages had left their pictures out.
+
 ## v0.4.44
 
 Emberhold shows you the way. The Great Lamp is new real art, dark until you light it and then softly glowing. When you hold five shards the lamp's feet glow to say it is ready, and a warm bloom opens behind the flame when it lights. Twelve small lanterns line the road from the waking stones past Maren's cottage to the lamp and on to the gap. The gap you can dash across glows at its edge, and a little sparkle floats over whoever or whatever you can use. With reduced motion on, they all hold still.

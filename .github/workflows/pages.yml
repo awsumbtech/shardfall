@@ -48,6 +48,8 @@ jobs:
           cp -r assets/ui/. _site/assets/ui/
           mkdir -p _site/assets/battle
           cp -r assets/battle/. _site/assets/battle/
+          mkdir -p _site/assets/field
+          cp -r assets/field/. _site/assets/field/
 
       - name: Check published UI assets
         run: node tools/check-site.mjs --site _site --workflow
