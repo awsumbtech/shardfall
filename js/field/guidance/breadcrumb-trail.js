@@ -19,6 +19,7 @@
     this.init();
   };
   Game.BreadcrumbTrail = BreadcrumbTrail;
+  Sheet.shareBase(BreadcrumbTrail);
 
   BreadcrumbTrail.prototype.init = function () {
     this.parent = null;
@@ -33,14 +34,6 @@
     return this;
   };
 
-  BreadcrumbTrail.prototype.attach = function (game) {
-    if (!game || this._attached) return this;
-    this.parent = game;
-    this._attached = true;
-    if (typeof game.register === "function") game.register(this);
-    return this;
-  };
-
   BreadcrumbTrail.prototype.loadReady = function () {
     return this.sheet ? this.sheet.load() : null;
   };
@@ -50,16 +43,7 @@
   };
 
   BreadcrumbTrail.prototype.applies = function () {
-    return !!(this.row && (sf.islandId || "emberhold") === this.row.island);
-  };
-
-  BreadcrumbTrail.prototype.nowS = function () {
-    if (typeof this.clock === "function") return this.clock();
-    return (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
-  };
-
-  BreadcrumbTrail.prototype.reduced = function () {
-    return Sheet.reducedMotion();
+    return Sheet.rowApplies(this.row);
   };
 
   // Pushes one { y, draw } per light in view onto the entity list.
@@ -89,10 +73,8 @@
   };
 
   BreadcrumbTrail.prototype.destroy = function () {
-    if (this.parent && typeof this.parent.unregister === "function") this.parent.unregister(this);
+    this.release();
     if (this.sheet) this.sheet.destroy();
-    this.parent = null;
-    this._attached = false;
     return this;
   };
 })();

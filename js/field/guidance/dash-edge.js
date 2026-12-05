@@ -20,6 +20,7 @@
     this.init();
   };
   Game.DashEdge = DashEdge;
+  Sheet.shareBase(DashEdge);
 
   DashEdge.prototype.init = function () {
     this.parent = null;
@@ -36,14 +37,6 @@
       name = this.row.points[i].sheet;
       if (!this.sheets[name]) this.sheets[name] = new Sheet(this.row.art, name);
     }
-    return this;
-  };
-
-  DashEdge.prototype.attach = function (game) {
-    if (!game || this._attached) return this;
-    this.parent = game;
-    this._attached = true;
-    if (typeof game.register === "function") game.register(this);
     return this;
   };
 
@@ -68,16 +61,7 @@
   };
 
   DashEdge.prototype.applies = function () {
-    return !!(this.row && (sf.islandId || "emberhold") === this.row.island);
-  };
-
-  DashEdge.prototype.nowS = function () {
-    if (typeof this.clock === "function") return this.clock();
-    return (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
-  };
-
-  DashEdge.prototype.reduced = function () {
-    return Sheet.reducedMotion();
+    return Sheet.rowApplies(this.row);
   };
 
   // Returns how many edges it drew.
@@ -97,12 +81,10 @@
 
   DashEdge.prototype.destroy = function () {
     var name;
-    if (this.parent && typeof this.parent.unregister === "function") this.parent.unregister(this);
+    this.release();
     for (name in this.sheets) {
       if (Object.prototype.hasOwnProperty.call(this.sheets, name)) this.sheets[name].destroy();
     }
-    this.parent = null;
-    this._attached = false;
     return this;
   };
 })();

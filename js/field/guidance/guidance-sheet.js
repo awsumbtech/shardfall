@@ -39,6 +39,54 @@
     }
   };
 
+  // Shared boilerplate for the guidance objects (each keeps its own job,
+  // file and attach point): attach once to the Game root, a clock a test
+  // can replace, and the reduced-motion read. Called once per constructor
+  // at load. Methods an object defines itself are left alone.
+  GuidanceSheet.shareBase = function (Ctor) {
+    var proto = Ctor.prototype;
+    if (!proto.attach) {
+      proto.attach = function (game) {
+        if (!game || this._attached) return this;
+        this.parent = game;
+        this._attached = true;
+        if (typeof game.register === "function") game.register(this);
+        return this;
+      };
+    }
+    if (!proto.nowS) {
+      proto.nowS = function () {
+        if (typeof this.clock === "function") return this.clock();
+        return (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+      };
+    }
+    if (!proto.reduced) {
+      proto.reduced = function () {
+        return GuidanceSheet.reducedMotion();
+      };
+    }
+    if (!proto.release) {
+      proto.release = function () {
+        if (this.parent && typeof this.parent.unregister === "function") this.parent.unregister(this);
+        this.parent = null;
+        this._attached = false;
+        return this;
+      };
+    }
+    return Ctor;
+  };
+
+  // True when a catalog row applies here: right island and right world
+  // (the tile world; the code-world fallback has other coordinates).
+  GuidanceSheet.rowApplies = function (row) {
+    if (!row) return false;
+    var island = sf.islandId || "emberhold";
+    var islands = row.islands || (row.island ? [row.island] : null);
+    if (islands && islands.indexOf(island) < 0) return false;
+    if (row.world && sf.worldSource !== row.world) return false;
+    return true;
+  };
+
   GuidanceSheet.prototype.init = function (artId, sheetName) {
     this.artId = artId;
     this.sheetName = sheetName;

@@ -20,6 +20,7 @@
     this.init();
   };
   Game.InteractGlint = InteractGlint;
+  Sheet.shareBase(InteractGlint);
 
   InteractGlint.prototype.init = function () {
     this.parent = null;
@@ -36,29 +37,12 @@
     return this;
   };
 
-  InteractGlint.prototype.attach = function (game) {
-    if (!game || this._attached) return this;
-    this.parent = game;
-    this._attached = true;
-    if (typeof game.register === "function") game.register(this);
-    return this;
-  };
-
   InteractGlint.prototype.loadReady = function () {
     return this.sheet ? this.sheet.load() : null;
   };
 
   InteractGlint.prototype.ready = function () {
     return !!(this.sheet && this.sheet.ready());
-  };
-
-  InteractGlint.prototype.nowS = function () {
-    if (typeof this.clock === "function") return this.clock();
-    return (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
-  };
-
-  InteractGlint.prototype.reduced = function () {
-    return Sheet.reducedMotion();
   };
 
   InteractGlint.prototype.liftFor = function (kind) {
@@ -89,10 +73,8 @@
   };
 
   InteractGlint.prototype.destroy = function () {
-    if (this.parent && typeof this.parent.unregister === "function") this.parent.unregister(this);
+    this.release();
     if (this.sheet) this.sheet.destroy();
-    this.parent = null;
-    this._attached = false;
     this.target = null;
     return this;
   };

@@ -15,6 +15,8 @@
       version: "v1",
       sheets: {
         unlit: { file: "unlit.png", cell: [48, 112], frames: 1, fps: 0, anchor: [24, 111] },
+        // Still lit frame (frame 0 of the loop), shown under reduced motion.
+        lit: { file: "lit.png", cell: [48, 112], frames: 1, fps: 0, anchor: [24, 111] },
         lit_loop: { file: "lit_loop.png", cell: [48, 112], frames: 4, fps: 4, anchor: [24, 111] }
       }
     },
@@ -47,12 +49,17 @@
   var landmark = {
     art: "great_lamp",
     islands: ["emberhold"],
-    // Base anchor sits on SF.LAMP plus this offset, in world pixels.
-    dx: 0,
-    dy: 0,
+    // The tile world only (the code-world fallback has its own lamp).
+    world: "tiles",
+    // Where the lamp's base anchor goes, in world pixels. It must be the
+    // game's own lamp: the object stands down if SF.LAMP is further than
+    // matchPx from this spot.
+    at: { x: 1616, y: 192 },
+    matchPx: 4,
     unlit: "unlit",
-    lit: "lit_loop",
-    // The lighting cutscene shows the lit lamp once its flare passes this.
+    litStill: "lit",
+    litLoop: "lit_loop",
+    // The lighting reveal shows the lit lamp once its flare passes this.
     flareLitAt: 0.35
   };
 
@@ -60,6 +67,7 @@
     art: "breadcrumb_light",
     sheet: "lit",
     island: "emberhold",
+    world: "tiles",
     // Each light starts its loop this much later than the one before, so
     // the trail flickers out of step.
     phaseStepS: 0.29,
@@ -85,6 +93,7 @@
   var dashEdges = {
     art: "dash_edge",
     island: "emberhold",
+    world: "tiles",
     points: [
       // The teach gap east of the lamp: a north-south edge at the span.
       { id: "teach-gap", x: 1974, y: 280, sheet: "ns" }

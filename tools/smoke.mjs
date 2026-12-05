@@ -7462,6 +7462,39 @@ function runGuidanceArtChecks() {
   });
   if (new Set(loops.map((x) => x.toFixed(3))).size !== loops.length) fail("guidance loops share a length: " + loops.join(", "));
 
+  // Placement: every breadcrumb light stands beside the road, not on it:
+  // its tile is off the paths layer, it is not in a collision tile, and a
+  // road tile is within a short step. Spaced out so the trail reads as a trail.
+  const tmj = JSON.parse(fs.readFileSync("js/content/maps/emberhold.tmj", "utf8"));
+  const layer = (name) => tmj.layers.find((l) => l.name === name).data;
+  const pathTiles = layer("paths");
+  const blockTiles = layer("collision");
+  const tilesW = tmj.width;
+  const tileAt = (data, x, y) => {
+    const i = Math.floor(x / tmj.tilewidth);
+    const j = Math.floor(y / tmj.tileheight);
+    return i >= 0 && j >= 0 && i < tilesW && j < tmj.height ? data[j * tilesW + i] : 0;
+  };
+  const roadNear = (x, y, reachPx) => {
+    let best = Infinity;
+    for (let dy = -reachPx; dy <= reachPx; dy += 8) {
+      for (let dx = -reachPx; dx <= reachPx; dx += 8) {
+        if (tileAt(pathTiles, x + dx, y + dy) > 0) best = Math.min(best, Math.hypot(dx, dy));
+      }
+    }
+    return best;
+  };
+  cat.breadcrumbs.points.forEach((pt, i) => {
+    if (tileAt(pathTiles, pt.x, pt.y) > 0) fail("breadcrumb " + i + " stands on the road at (" + pt.x + "," + pt.y + ")");
+    if (tileAt(blockTiles, pt.x, pt.y) > 0) fail("breadcrumb " + i + " stands in a blocked tile at (" + pt.x + "," + pt.y + ")");
+    const near = roadNear(pt.x, pt.y, 32);
+    if (!(near <= 32)) fail("breadcrumb " + i + " is not beside the road (" + pt.x + "," + pt.y + ")");
+    if (i > 0 && Math.hypot(pt.x - cat.breadcrumbs.points[i - 1].x, pt.y - cat.breadcrumbs.points[i - 1].y) < 24) fail("breadcrumb " + i + " is stacked on the one before");
+  });
+  if (!(roadNear(1974, 280, 32) <= 32) && tileAt(pathTiles, 1974, 280) === 0) fail("the teach-gap edge is nowhere near the road");
+  if (!cat.precache.some((p2) => /great_lamp\/v1\/lit\.png$/.test(p2))) fail("great_lamp lit.png is shipped but not in the precache");
+  if (!cat.landmark.at || cat.landmark.at.x !== 1616 || cat.landmark.at.y !== 192 || cat.landmark.world !== "tiles") fail("landmark row does not carry the lamp spot");
+
   // Runtime: a vm page with the Game root, fake images and a recording ctx.
   const box = { console, Math, Date, Promise, Object, Array, JSON, Error, performance: { now: () => 0 } };
   box.window = box;
@@ -7484,6 +7517,7 @@ function runGuidanceArtChecks() {
     }
   };
   S.LAMP = { x: 1616, y: 192 };
+  S.worldSource = "tiles";
   S.islandId = "emberhold";
   S.state = { camX: 1616, camY: 192, flags: {} };
   S.viewW = 844;
@@ -7547,8 +7581,25 @@ function runGuidanceArtChecks() {
     S.reduceMotion = true;
     c = rec();
     lm.draw(c, true);
-    if (c.calls[0].sx !== 0) fail("reduced motion did not hold the lamp's first frame");
+    if (c.calls[0].sx !== 0 || !/great_lamp\/v1\/lit\.png$/.test(c.calls[0].src)) fail("reduced motion did not show the still lit lamp (t = 0.26 would be loop frame 1)");
     S.reduceMotion = false;
+    // matchMedia is the second reduced-motion source; a throwing one reads as motion on.
+    box.matchMedia = () => ({ matches: true });
+    c = rec();
+    lm.draw(c, true);
+    if (!/great_lamp\/v1\/lit\.png$/.test(c.calls[0].src) || c.calls[0].sx !== 0) fail("the system reduced-motion setting did not hold the lamp still");
+    box.matchMedia = () => { throw new Error("no matchMedia"); };
+    c = rec();
+    lm.draw(c, true);
+    if (!/lit_loop\.png$/.test(c.calls[0].src) || c.calls[0].sx !== 48) fail("a failing matchMedia stopped the lamp loop");
+    box.matchMedia = undefined;
+    // World and spot gates: the code-world fallback and a lamp that is not on the catalog's spot stand everything down.
+    S.worldSource = "code";
+    if (lm.draw(rec(), true) || edge.draw(rec()) || trail.entries([])) fail("tile-world guidance drew on the code world");
+    S.worldSource = "tiles";
+    S.LAMP = { x: 230, y: -200 };
+    if (lm.draw(rec(), true)) fail("the landmark drew away from the game's lamp");
+    S.LAMP = { x: 1616, y: 192 };
     S.islandId = "cinderveil";
     if (lm.draw(rec(), true) || edge.draw(rec()) || trail.entries([])) fail("Emberhold guidance drew on Cinderveil");
     S.islandId = "emberhold";
@@ -7577,6 +7628,10 @@ function runGuidanceArtChecks() {
     if (edge.draw(c) !== 1) fail("dash edge did not draw once");
     d = c.calls[0];
     if (!/dash_edge\/v1\/ns\.png$/.test(d.src) || d.dx !== 1974 - 8 || d.dy !== 280 - 16 || d.sx !== 16 || d.dw !== 16 || d.dh !== 32) fail("dash edge drew wrong: " + JSON.stringify(d));
+    S.reduceMotion = true;
+    c = rec();
+    if (edge.draw(c) !== 1 || c.calls[0].sx !== 0) fail("reduced motion did not hold the dash edge on frame 0 (t = 0.4 is pulse frame 1)");
+    S.reduceMotion = false;
     // Glint: fades in over fadeInS above the thing, owns the hint, resets on a new target.
     const npc = { id: "maren" };
     t = 10;
@@ -7598,19 +7653,48 @@ function runGuidanceArtChecks() {
     c = rec();
     if (!glint.draw(c, { kind: "npc", ref: npc }, 1088, 288, { x: 1088, y: 290 }) || c.calls.length) fail("glint drew while standing on the thing");
     if (!glint.draw(rec(), null, 0, 0, null)) fail("glint gave the hint back with nothing in reach");
+    // t = 11.2 is loop frame 1 at 8 fps (frame 0 at t = 11), so a still glint here is a real check.
+    t = 11;
+    glint.draw(rec(), { kind: "lamp", ref: S.LAMP }, 1616, 192, { x: 1600, y: 220 });
+    t = 11.2;
+    c = rec();
+    glint.draw(c, { kind: "lamp", ref: S.LAMP }, 1616, 192, { x: 1600, y: 220 });
+    if (!c.calls[0] || c.calls[0].sx !== 16) fail("the glint loop was not on frame 1 at t = 11.2, so the reduced check proves nothing");
     S.reduceMotion = true;
     c = rec();
     glint.draw(c, { kind: "lamp", ref: S.LAMP }, 1616, 192, { x: 1600, y: 220 });
-    if (!c.calls[0] || c.calls[0].a !== 1 || c.calls[0].sx !== 0) fail("reduced motion glint should be still and fully shown");
+    if (!c.calls[0] || c.calls[0].a !== 1 || c.calls[0].sx !== 0) fail("reduced motion glint should be still (frame 0) and fully shown");
     S.reduceMotion = false;
-    // A sheet that fails to load stands down for good (old look stays).
-    deliver = false;
-    const g2 = new S.Game.InteractGlint();
-    box.console = Object.assign({}, console, { error: () => {} });
-    return g2.loadReady().then(() => {
+    // A catalog row that is missing stands the object down and says so.
+    const gcat = S.FieldFeelData.guidance;
+    const missing = [["landmark", "GuidanceLandmark"], ["breadcrumbs", "BreadcrumbTrail"], ["dashEdges", "DashEdge"], ["glint", "InteractGlint"]];
+    missing.forEach(([row, name]) => {
+      const keep = gcat[row];
+      delete gcat[row];
+      const logged = [];
+      box.console = Object.assign({}, console, { error: (...a) => logged.push(a.join(" ")) });
+      const o = new S.Game[name]();
       box.console = console;
-      if (g2.ready() || g2.draw(rec(), { kind: "npc", ref: npc }, 0, 0, null)) fail("glint with a failed load still took the hint");
+      gcat[row] = keep;
+      if (!logged.some((m) => m.indexOf(name) === 0 && /no \w+ row/.test(m))) fail(name + " did not log a missing catalog row");
+      const dead = name === "GuidanceLandmark" ? o.draw(rec(), true)
+        : name === "BreadcrumbTrail" ? o.entries([])
+        : name === "DashEdge" ? o.draw(rec())
+        : o.draw(rec(), { kind: "npc", ref: npc }, 0, 0, null);
+      if (dead || o.ready()) fail(name + " drew with no catalog row");
+    });
+    // Every sheet that fails to load stands its object down (old look stays) and logs once per sheet.
+    deliver = false;
+    const failing = [new S.Game.GuidanceLandmark(), new S.Game.BreadcrumbTrail(), new S.Game.DashEdge(), new S.Game.InteractGlint()];
+    const failLog = [];
+    box.console = Object.assign({}, console, { error: (...a) => failLog.push(a.join(" ")) });
+    return Promise.all(failing.map((o) => o.loadReady())).then(() => Promise.resolve()).then(() => {
+      box.console = console;
+      if (failing.some((o) => o.ready())) fail("an object was ready after its load failed");
+      if (failLog.length < 4 || !failLog.every((m) => /did not load/.test(m))) fail("a failed sheet load was not reported: " + failLog.join(" | "));
+      if (failing[0].draw(rec(), true) || failing[1].entries([]) || failing[2].draw(rec()) || failing[3].draw(rec(), { kind: "npc", ref: npc }, 0, 0, null)) fail("an object drew after its sheet failed to load");
       console.log("guidance art ok: " + expected.length + " sheets, " + cat.breadcrumbs.points.length + " lights, loops " + loops.map((x) => x.toFixed(2)).join("/") + " s");
     });
   });
 }
+// __END_GUIDANCE__
