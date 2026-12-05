@@ -126,6 +126,8 @@ var SHELL = [
   "js/battle/battle-foe-sprite.js",
   "js/field/guidance/guidance-sheet.js",
   "js/field/guidance/guidance-landmark.js",
+  "js/field/guidance/lamp-ready-glow.js",
+  "js/field/guidance/lamp-reveal-bloom.js",
   "js/field/guidance/breadcrumb-trail.js",
   "js/field/guidance/dash-edge.js",
   "js/field/guidance/interact-glint.js",

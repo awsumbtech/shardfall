@@ -53,13 +53,9 @@
     return !!(this.unlit && this.still && this.loop && this.unlit.ready() && this.still.ready() && this.loop.ready());
   };
 
-  // The catalog's spot, when it applies here: right island, tile world, and
-  // the game's own lamp sits on it.
+  // The catalog's spot, when it applies here (see GuidanceSheet.lampSpot).
   GuidanceLandmark.prototype.spot = function () {
-    var row = this.row;
-    if (!row || !row.at || !Sheet.rowApplies(row) || !sf.LAMP) return null;
-    if (Math.hypot(sf.LAMP.x - row.at.x, sf.LAMP.y - row.at.y) > (row.matchPx || 0)) return null;
-    return row.at;
+    return Sheet.lampSpot();
   };
 
   GuidanceLandmark.prototype.applies = function () {

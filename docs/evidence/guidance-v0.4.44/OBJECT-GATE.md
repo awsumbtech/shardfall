@@ -1,6 +1,6 @@
 # Object gate: Act 1 guidance pass, PR 2 (v0.4.44): guidance art
 
-Four new visual objects, one shared sheet blitter, one data catalog. All art
+Six new visual objects, one shared sheet blitter, one data catalog. All art
 is real image art from Game Art & Motion (`assets/field/guidance/`, copied as
 delivered, PixelLab-made, no Kenmi pixels). Opacity fades only; no tints,
 recolors, flashes or code-drawn art in any of these files (smoke greps them).
@@ -9,16 +9,28 @@ Kenmi tile art is licensed and must stay private. This repo is public, so
 the multi-frame proof strips (they show Emberhold's Kenmi tiles) stay on the
 box under `/workspace/shardfall-guidance/` and are not committed.
 
-Publishing: the five constructors hang on the Game root (`Game.GuidanceLandmark`
+Publishing: the constructors hang on the Game root (`Game.GuidanceLandmark`
 and so on), set in their own files from `var Game = window.SF.Game`. That adds
 no `SF.*` assign, so OO-AUDIT stays at 5142. The catalog fills
 `SF.FieldFeelData.guidance` (the counted shell already in `js/data.js`).
 
 ## GuidanceLandmark (js/field/guidance/guidance-landmark.js)
 1. Owner object: `GuidanceLandmark`, instance `game.guidanceLandmark` (built and loaded in `Game.init`).
-2. One job: draw the Great Lamp as a 48x112 real sprite: `unlit` until the lamp is lit (or the lighting flare passes `flareLitAt`), then the 4-frame `lit_loop` at 4 fps (1.0 s). Base anchor (24,111) on `SF.LAMP`. Reduced motion holds frame 0. Lifecycle: create + `loadReady()` in `Game.init` → `attach(game)` → `draw(ctx, lit)` each frame → `destroy()`.
-3. Own file + single attach point: the lamp's y-sorted entry in `SF.entityList` (`js/draw/entities.js`). `draw()` returns false while its art is not loaded or off the catalog's islands (`["emberhold"]`), and the old lamp draws.
+2. One job: draw the Great Lamp as a 48x112 real sprite: `unlit` until the lamp is lit (or the lighting flare passes `flareLitAt`), then the 4-frame `lit_loop` at 4 fps (1.0 s). Base anchor (24,111) at the catalog's `landmark.at` (1616,192). `lit.png` is its still, used under reduced motion. Reduced motion holds frame 0. Lifecycle: create + `loadReady()` in `Game.init` → `attach(game)` → `draw(ctx, lit)` each frame → `destroy()`.
+3. Own file + single attach point: the lamp's y-sorted entry in `SF.entityList` (`js/draw/entities.js`). `draw()` returns false while its art is not loaded or off the catalog's island (`emberhold`) and world (`tiles`), or when the game's lamp is not at `at` (the code world), and the old lamp draws.
 4. Does not change: the lamp's position, collision, use, the lighting cutscene, the reveal pan, any dialogue. Cinderveil's lamp is untouched.
+
+## LampReadyGlow (js/field/guidance/lamp-ready-glow.js)
+1. Owner object: `LampReadyGlow`, instance `game.lampReadyGlow`.
+2. One job: show the "shards ready" cue, GAM's `ready_glow` (64x32, 4 frames, 2.5 fps = 1.6 s, anchor (32,31)) on the ground at the lamp, while the quest is `gather`, you hold 5 shards and the lamp is not lit. It replaces the ring the old lamp drawer (`drawLampCrystal`) painted in code; that ring is not used any more. Reduced motion holds frame 0. Lifecycle: create + load in `Game.init` → `attach(game)` → `draw(ctx, state)` each frame → `destroy()`.
+3. Own file + single attach point: the lamp's y-sorted entry in `SF.entityList`, drawn first (under the lamp). Position, quest step and threshold come from the catalog row `readyGlow`.
+4. Does not change: the shard count, Place shards, the cutscene, the lamp sprite, any dialogue.
+
+## LampRevealBloom (js/field/guidance/lamp-reveal-bloom.js)
+1. Owner object: `LampRevealBloom`, instance `game.lampRevealBloom`.
+2. One job: put GAM's `reveal_bloom` (96x96, one frame, anchor (48,48)) behind the lamp's flame, fading with opacity only, during the reveal pan (the flare Maren's hint arms) and the lighting cutscene (rise, hold, fade from 1.15 s, same moment the lamp lights). It replaces the gold bloom the old lamp drawer painted in code. v1 is a stopgap; a dithered v2 is coming from GAM and will be added beside v1. Lifecycle: as above, `draw(ctx, state)` each frame.
+3. Own file + single attach point: the lamp's y-sorted entry in `SF.entityList`, drawn after the glow and before the lamp. Flame cell and timings are in the catalog row `revealBloom`.
+4. Does not change: the reveal pan itself, the camera, the lighting cutscene or its timing, dialogue.
 
 ## BreadcrumbTrail (js/field/guidance/breadcrumb-trail.js)
 1. Owner object: `BreadcrumbTrail`, instance `game.breadcrumbTrail`.
@@ -39,7 +51,7 @@ no `SF.*` assign, so OO-AUDIT stays at 5142. The catalog fills
 4. Does not change: what is in reach, the action button, prompts, dialogue.
 
 ## GuidanceSheet (js/field/guidance/guidance-sheet.js)
-Not a visual of its own: each object above owns one or two. One job: load one catalog sheet and blit one cell through its own `VisualObject`, anchor from the catalog, whole pixels, optional opacity. Also owns `reducedMotion()` (the game's reduced-motion flag or the system setting, same as `CameraLookAhead`; the default-on flash-safety option does not freeze the art).
+Not a visual of its own: each object above owns one or two. One job: load one catalog sheet and blit one cell through its own `VisualObject`, anchor from the catalog, whole pixels, optional opacity. Also owns `reducedMotion()`, `rowApplies()` (island and world gate), `lampSpot()`, and `shareBase()` (the attach, clock and reduced-motion boilerplate the guidance objects share, installed on each prototype) (the game's reduced-motion flag or the system setting, same as `CameraLookAhead`; the default-on flash-safety option does not freeze the art).
 
 ## Catalog (js/data/field-guidance.js) and precache
 Sheets (path, cell, frames, fps, anchor), placements, fade and lift numbers. `precache` lists every catalog sheet; `sw.js` reads it with `importScripts`, the same way it reads the foe and backdrop catalogs. Smoke checks the PNG sizes match cell x frames, the precache is exactly the catalog, v2 is the breadcrumb version and v1 is kept, the four loop lengths differ, each object has exactly one attach site, and none of the files draws with code.

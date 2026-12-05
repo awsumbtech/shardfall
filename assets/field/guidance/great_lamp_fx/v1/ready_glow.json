@@ -1,0 +1,24 @@
+{
+ "id": "ready_glow",
+ "version": "v1",
+ "parent": "great_lamp",
+ "layout": "frames are laid out left to right in one row; frame i is at x = i*cell_w",
+ "anchor_origin": "top-left of one cell, in art pixels, anchor pixel is (x,y)",
+ "placement": "bottom-centre anchor (32,31) shares the world point with great_lamp's anchor (24,111). The glow sits under the lamp.",
+ "files": {
+  "ready_glow.png": {
+   "cell": [
+    64,
+    32
+   ],
+   "frames": 4,
+   "fps": 3,
+   "anchor": [
+    32,
+    31
+   ],
+   "loop": true,
+   "role": "calm gold pulse at the lamp base, shown when the player has all 5 shards"
+  }
+ }
+}

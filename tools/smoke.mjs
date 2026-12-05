@@ -7387,11 +7387,11 @@ function runGuidanceLampChecks(G, state) {
   const dir = "js/field/guidance/";
   const load = (file) => vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: file });
   if (!G.FieldFeelData.guidance) load("js/data/field-guidance.js");
-  if (!G.Game.GuidanceSheet) ["guidance-sheet.js", "guidance-landmark.js", "breadcrumb-trail.js", "dash-edge.js", "interact-glint.js"].forEach((f) => load(dir + f));
+  if (!G.Game.GuidanceSheet) ["guidance-sheet.js", "guidance-landmark.js", "lamp-ready-glow.js", "lamp-reveal-bloom.js", "breadcrumb-trail.js", "dash-edge.js", "interact-glint.js"].forEach((f) => load(dir + f));
   if (!G.entityList) load("js/draw/entities.js");
   const cat = G.FieldFeelData.guidance;
   const keptGame = {};
-  const names = { guidanceLandmark: "GuidanceLandmark", breadcrumbTrail: "BreadcrumbTrail", dashEdge: "DashEdge", interactGlint: "InteractGlint" };
+  const names = { guidanceLandmark: "GuidanceLandmark", lampReadyGlow: "LampReadyGlow", lampRevealBloom: "LampRevealBloom", breadcrumbTrail: "BreadcrumbTrail", dashEdge: "DashEdge", interactGlint: "InteractGlint" };
   const fake = (spec) => ({ complete: true, naturalWidth: spec.cell[0] * spec.frames, naturalHeight: spec.cell[1], src: spec.path });
   const owners = {};
   Object.keys(names).forEach((key) => {
@@ -7418,7 +7418,7 @@ function runGuidanceLampChecks(G, state) {
         set(t, k, v) { t[k] = v; return true; }
       });
       G.entityList(state).forEach((e) => { try { e.draw(ctx); } catch (err) { /* other layers have no art in this context */ } });
-      return calls.map((c) => c.src).filter((src) => /great_lamp\/v1\//.test(String(src)));
+      return calls.map((c) => c.src).filter((src) => /great_lamp(_fx)?\/v1\//.test(String(src)));
     };
     Object.assign(state, { mode: "play", shardsHeld: 5, quest: "gather" });
     state.flags.lampLit = false;
@@ -7429,27 +7429,37 @@ function runGuidanceLampChecks(G, state) {
     const near = G.nearestInteract();
     if (!near || near.kind !== "lamp") fail("the lamp is not the nearest interact beside it");
     if (G.actionFor(state, near).label !== "Place shards") fail("the lamp action is not Place shards with 5 shards");
-    const before = shots();
-    if (before.length !== 1 || !/great_lamp\/v1\/unlit\.png$/.test(before[0])) fail("the lamp before lighting drew " + before.join(", "));
+    const names2 = (list) => list.map((src) => String(src).replace(/^.*\/guidance\//, ""));
+    const before = names2(shots());
+    if (before.join() !== "great_lamp_fx/v1/ready_glow.png,great_lamp/v1/unlit.png") fail("with 5 shards the lamp drew " + before.join(", ") + " (want the ready glow under the unlit lamp)");
+    state.shardsHeld = 4;
+    const four = names2(shots());
+    state.shardsHeld = 5;
+    if (four.join() !== "great_lamp/v1/unlit.png") fail("with 4 shards the lamp drew " + four.join(", "));
     G.tryInteract();
     if (state.mode !== "cutscene") fail("Place shards did not start the lighting cutscene");
     G.update(0.5);
-    const early = shots();
-    if (state.flags.lampLit || early.length !== 1 || !/unlit\.png$/.test(early[0])) fail("the lamp changed before the lighting applied: " + early.join(", "));
+    const early = names2(shots());
+    if (state.flags.lampLit || early.join() !== before.join()) fail("the lamp changed before the lighting applied: " + early.join(", "));
     G.update(0.8);
     if (!state.flags.lampLit) fail("the lighting did not apply after 1.3 s of cutscene");
+    const lit = names2(shots());
+    if (lit.join() !== "great_lamp_fx/v1/reveal_bloom.png,great_lamp/v1/lit_loop.png") fail("the moment it lit the lamp drew " + lit.join(", ") + " (want the bloom behind the lit lamp)");
+    G.update(1.0);
+    const fading = names2(shots());
+    if (fading.join() !== lit.join()) fail("the bloom ended too soon: " + fading.join(", "));
+    G.update(2.5);
+    if (state.mode !== "play") fail("the cutscene did not hand back to play");
     const seen = [];
     for (let i = 0; i < 6; i++) {
       tNow = i * 0.25;
-      const now = shots();
-      if (now.length !== 1 || !/lit_loop\.png$/.test(now[0])) fail("the lamp after lighting drew " + now.join(", "));
+      const now = names2(shots());
+      if (now.join() !== "great_lamp/v1/lit_loop.png") fail("the lit lamp afterwards drew " + now.join(", ") + " (no ready glow, no bloom)");
       seen.push(Math.floor(tNow * 4) % 4);
     }
     if (new Set(seen).size < 4) fail("the lit lamp did not run through its 4 frames");
     if (state.shardsHeld !== 0 || !state.player.shardstep) fail("the real lighting did not run (shards " + state.shardsHeld + ")");
-    G.update(2.5);
-    if (state.mode !== "play") fail("the cutscene did not hand back to play");
-    console.log("lamp lighting: unlit.png -> Place shards -> cutscene -> lit_loop.png through SF.entityList");
+    console.log("lamp lighting: ready glow + unlit.png -> Place shards -> cutscene -> bloom + lit_loop.png -> lit_loop.png through SF.entityList");
   } finally {
     Object.keys(names).forEach((key) => { G.game[key] = keptGame[key]; });
     state.cut = keptTimers;
@@ -7463,6 +7473,8 @@ function runGuidanceArtChecks() {
   const dir = "js/field/guidance/";
   const objects = {
     "guidance-landmark.js": { name: "GuidanceLandmark", key: "guidanceLandmark", site: "js/draw/entities.js", call: /\blandmark\.attach\s*\(/ },
+    "lamp-ready-glow.js": { name: "LampReadyGlow", key: "lampReadyGlow", site: "js/draw/entities.js", call: /\breadyGlow\.attach\s*\(/ },
+    "lamp-reveal-bloom.js": { name: "LampRevealBloom", key: "lampRevealBloom", site: "js/draw/entities.js", call: /\brevealBloom\.attach\s*\(/ },
     "breadcrumb-trail.js": { name: "BreadcrumbTrail", key: "breadcrumbTrail", site: "js/draw/entities.js", call: /\btrail\.attach\s*\(/ },
     "dash-edge.js": { name: "DashEdge", key: "dashEdge", site: "js/draw.js", call: /\bdashEdge\.attach\s*\(/ },
     "interact-glint.js": { name: "InteractGlint", key: "interactGlint", site: "js/draw/effects.js", call: /\bglint\.attach\s*\(/ }
@@ -7533,7 +7545,7 @@ function runGuidanceArtChecks() {
   if (cat.breadcrumbs.points.length < 10 || cat.breadcrumbs.points.length > 14) fail("expected about 12 breadcrumb lights");
   const teach = cat.dashEdges.points.find((p) => p.id === "teach-gap");
   if (!teach || teach.x !== 1974 || teach.y !== 280 || teach.sheet !== "ns") fail("teach-gap dash edge is not the ns strip at (1974,280)");
-  const loops = ["great_lamp/lit_loop", "breadcrumb_light/lit", "dash_edge/ns", "interact_glint/glint"].map((k) => {
+  const loops = ["great_lamp/lit_loop", "great_lamp_fx/ready_glow", "breadcrumb_light/lit", "dash_edge/ns", "interact_glint/glint"].map((k) => {
     const [id, name] = k.split("/");
     const sh = cat.art[id].sheets[name];
     return sh.frames / sh.fps;
@@ -7629,18 +7641,20 @@ function runGuidanceArtChecks() {
     return c;
   };
   const lm = game.guidanceLandmark;
+  const glow = game.lampReadyGlow;
+  const bloom = game.lampRevealBloom;
   const trail = game.breadcrumbTrail;
   const edge = game.dashEdge;
   const glint = game.interactGlint;
   // Before the art loads every object stands down, so the old look draws.
   let c = rec();
-  if (lm.draw(c, false) || edge.draw(c) || trail.entries([]) || glint.draw(c, { kind: "npc", ref: {} }, 0, 0, null)) {
+  if (lm.draw(c, false) || glow.draw(c, false) || bloom.draw(c) || edge.draw(c) || trail.entries([]) || glint.draw(c, { kind: "npc", ref: {} }, 0, 0, null)) {
     fail("guidance drew before its art loaded");
   }
   return Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve()).then(() => {
-    if (!lm.ready() || !trail.ready() || !edge.ready() || !glint.ready()) fail("guidance art did not become ready");
+    if (!lm.ready() || !glow.ready() || !bloom.ready() || !trail.ready() || !edge.ready() || !glint.ready()) fail("guidance art did not become ready");
     let t = 0;
-    [lm, trail, edge, glint].forEach((o) => { o.clock = () => t; });
+    [lm, glow, bloom, trail, edge, glint].forEach((o) => { o.clock = () => t; });
     // Landmark: unlit until lit, anchor (24,111) on the lamp, ember loop at 4 fps.
     c = rec();
     if (!lm.draw(c, false)) fail("landmark did not draw");
@@ -7681,6 +7695,56 @@ function runGuidanceArtChecks() {
     S.islandId = "cinderveil";
     if (lm.draw(rec(), true) || edge.draw(rec()) || trail.entries([])) fail("Emberhold guidance drew on Cinderveil");
     S.islandId = "emberhold";
+    // Ready glow: under the lamp at 5 shards (quest gather), hidden at 4, once lit, and on another quest step.
+    S.QUEST_SHARDS = 5;
+    S.state = Object.assign(S.state, { quest: "gather", shardsHeld: 5, mode: "play", cut: null });
+    t = 0.7;
+    c = rec();
+    if (!glow.draw(c, false)) fail("the ready cue did not show at 5 shards");
+    d = c.calls[0];
+    if (!/great_lamp_fx\/v1\/ready_glow\.png$/.test(d.src) || d.dx !== 1616 - 32 || d.dy !== 192 - 31 || d.dw !== 64 || d.dh !== 32 || d.sx !== 64) fail("ready glow drew wrong (frame 1 at 2.5 fps, anchor on the lamp): " + JSON.stringify(d));
+    S.state.shardsHeld = 4;
+    if (glow.draw(rec(), false)) fail("the ready cue showed at 4 shards");
+    S.state.shardsHeld = 5;
+    if (glow.draw(rec(), true)) fail("the ready cue stayed after the lamp was lit");
+    S.state.quest = "stirring";
+    if (glow.draw(rec(), false)) fail("the ready cue showed after the quest moved on");
+    S.state.quest = "gather";
+    S.reduceMotion = true;
+    c = rec();
+    glow.draw(c, false);
+    if (c.calls[0].sx !== 0) fail("reduced motion did not hold the ready glow on frame 0");
+    S.reduceMotion = false;
+    S.worldSource = "code";
+    if (glow.draw(rec(), false) || bloom.draw(rec())) fail("the lamp add-ons drew on the code world");
+    S.worldSource = "tiles";
+    // Reveal bloom: opacity follows the reveal flare and the lighting cutscene, centred on the flame (24,20 in the lamp cell), nothing else.
+    S.lampFlareAmt = () => 0;
+    if (bloom.draw(rec())) fail("the bloom drew with no flare");
+    S.lampFlareAmt = () => 0.5;
+    c = rec();
+    if (!bloom.draw(c)) fail("the bloom did not draw in the reveal flare");
+    d = c.calls[0];
+    if (!/great_lamp_fx\/v1\/reveal_bloom\.png$/.test(d.src) || d.dx !== 1616 + 24 - 24 - 48 || d.dy !== 192 + 20 - 111 - 48 || d.dw !== 96 || d.dh !== 96 || Math.abs(d.a - 0.5) > 1e-9) fail("bloom drew wrong: " + JSON.stringify(d));
+    S.lampFlareAmt = () => 0;
+    const L = cat.revealBloom.lighting;
+    S.state.mode = "cutscene";
+    const bloomAt = (cutT) => { S.state.cut = { t: cutT }; const r = rec(); bloom.draw(r); return r.calls.length ? r.calls[0].a : 0; };
+    if (bloomAt(L.atS - 0.1) !== 0) fail("the bloom showed before the lamp lit");
+    if (Math.abs(bloomAt(L.atS + L.riseS / 2) - 0.5) > 1e-9) fail("the bloom did not rise");
+    if (bloomAt(L.atS + L.riseS + L.holdS / 2) !== 1) fail("the bloom did not hold");
+    const mid = bloomAt(L.atS + L.riseS + L.holdS + L.fadeS / 2);
+    if (!(mid > 0.45 && mid < 0.55)) fail("the bloom did not fade (" + mid + ")");
+    if (bloomAt(L.atS + L.riseS + L.holdS + L.fadeS + 0.1) !== 0) fail("the bloom did not end");
+    S.state.mode = "play";
+    S.state.cut = null;
+    S.reduceMotion = true;
+    S.lampFlareAmt = () => 1;
+    c = rec();
+    bloom.draw(c);
+    if (c.calls[0].a !== 1 || c.calls[0].sx !== 0) fail("the bloom under reduced motion should still show, one frame");
+    S.reduceMotion = false;
+    S.lampFlareAmt = () => 0;
     // Trail: only lights in view, out of step with each other.
     S.state.camX = 1616;
     S.state.camY = 192;
@@ -7745,7 +7809,7 @@ function runGuidanceArtChecks() {
     S.reduceMotion = false;
     // A catalog row that is missing stands the object down and says so.
     const gcat = S.FieldFeelData.guidance;
-    const missing = [["landmark", "GuidanceLandmark"], ["breadcrumbs", "BreadcrumbTrail"], ["dashEdges", "DashEdge"], ["glint", "InteractGlint"]];
+    const missing = [["landmark", "GuidanceLandmark"], ["readyGlow", "LampReadyGlow"], ["revealBloom", "LampRevealBloom"], ["breadcrumbs", "BreadcrumbTrail"], ["dashEdges", "DashEdge"], ["glint", "InteractGlint"]];
     missing.forEach(([row, name]) => {
       const keep = gcat[row];
       delete gcat[row];
@@ -7756,6 +7820,8 @@ function runGuidanceArtChecks() {
       gcat[row] = keep;
       if (!logged.some((m) => m.indexOf(name) === 0 && /no \w+ row/.test(m))) fail(name + " did not log a missing catalog row");
       const dead = name === "GuidanceLandmark" ? o.draw(rec(), true)
+        : name === "LampReadyGlow" ? o.draw(rec(), false)
+        : name === "LampRevealBloom" ? (S.lampFlareAmt = () => 1, o.draw(rec()))
         : name === "BreadcrumbTrail" ? o.entries([])
         : name === "DashEdge" ? o.draw(rec())
         : o.draw(rec(), { kind: "npc", ref: npc }, 0, 0, null);
@@ -7763,14 +7829,14 @@ function runGuidanceArtChecks() {
     });
     // Every sheet that fails to load stands its object down (old look stays) and logs once per sheet.
     deliver = false;
-    const failing = [new S.Game.GuidanceLandmark(), new S.Game.BreadcrumbTrail(), new S.Game.DashEdge(), new S.Game.InteractGlint()];
+    const failing = [new S.Game.GuidanceLandmark(), new S.Game.BreadcrumbTrail(), new S.Game.DashEdge(), new S.Game.InteractGlint(), new S.Game.LampReadyGlow(), new S.Game.LampRevealBloom()];
     const failLog = [];
     box.console = Object.assign({}, console, { error: (...a) => failLog.push(a.join(" ")) });
     return Promise.all(failing.map((o) => o.loadReady())).then(() => Promise.resolve()).then(() => {
       box.console = console;
       if (failing.some((o) => o.ready())) fail("an object was ready after its load failed");
-      if (failLog.length < 4 || !failLog.every((m) => /did not load/.test(m))) fail("a failed sheet load was not reported: " + failLog.join(" | "));
-      if (failing[0].draw(rec(), true) || failing[1].entries([]) || failing[2].draw(rec()) || failing[3].draw(rec(), { kind: "npc", ref: npc }, 0, 0, null)) fail("an object drew after its sheet failed to load");
+      if (failLog.length < 6 || !failLog.every((m) => /did not load/.test(m))) fail("a failed sheet load was not reported: " + failLog.join(" | "));
+      if (failing[0].draw(rec(), true) || failing[1].entries([]) || failing[2].draw(rec()) || failing[3].draw(rec(), { kind: "npc", ref: npc }, 0, 0, null) || failing[4].draw(rec(), false) || (S.lampFlareAmt = () => 1, failing[5].draw(rec()))) fail("an object drew after its sheet failed to load");
       console.log("guidance art ok: " + expected.length + " sheets, " + cat.breadcrumbs.points.length + " lights, loops " + loops.map((x) => x.toFixed(2)).join("/") + " s");
     });
   });

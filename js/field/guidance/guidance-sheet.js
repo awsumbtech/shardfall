@@ -87,6 +87,17 @@
     return true;
   };
 
+  // The lamp's spot from the landmark row, when it applies here: right
+  // island, tile world, and the game's own lamp sits on it. Null otherwise.
+  // The landmark and its two lamp add-ons all stand on this one test.
+  GuidanceSheet.lampSpot = function () {
+    var cat = GuidanceSheet.catalog();
+    var row = cat && cat.landmark;
+    if (!row || !row.at || !GuidanceSheet.rowApplies(row) || !sf.LAMP) return null;
+    if (Math.hypot(sf.LAMP.x - row.at.x, sf.LAMP.y - row.at.y) > (row.matchPx || 0)) return null;
+    return row.at;
+  };
+
   GuidanceSheet.prototype.init = function (artId, sheetName) {
     this.artId = artId;
     this.sheetName = sheetName;

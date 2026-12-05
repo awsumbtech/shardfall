@@ -36,6 +36,18 @@
         ns: { file: "ns.png", cell: [16, 32], frames: 4, fps: 3, anchor: [8, 16] }
       }
     },
+    great_lamp_fx: {
+      // Add-ons for the lamp. They replace the old code-drawn bloom and the
+      // shards-ready ring (SF.drawLampCrystal), which do not come back as code.
+      version: "v1",
+      sheets: {
+        // Under the lamp: anchor (32,31) shares the lamp's world anchor.
+        ready_glow: { file: "ready_glow.png", cell: [64, 32], frames: 4, fps: 2.5, anchor: [32, 31] },
+        // Behind the lamp head, centred on the flame. v1 is a stopgap of
+        // opaque rings; faded by opacity only, never tinted.
+        reveal_bloom: { file: "reveal_bloom.png", cell: [96, 96], frames: 1, fps: 0, anchor: [48, 48] }
+      }
+    },
     interact_glint: {
       version: "v1",
       sheets: {
@@ -61,6 +73,29 @@
     litLoop: "lit_loop",
     // The lighting reveal shows the lit lamp once its flare passes this.
     flareLitAt: 0.35
+  };
+
+  // Shown under the lamp while the Wayfarer holds every shard and has not
+  // lit it yet. 2.5 fps (a 1.6 s pulse; the art says 3) so it does not beat
+  // with the dash edge's 1.33 s pulse.
+  var readyGlow = {
+    art: "great_lamp_fx",
+    sheet: "ready_glow",
+    // Same spot, island and world rules as the landmark row.
+    quest: "gather"
+  };
+
+  // The bloom behind the lamp head for the moment it lights: the reveal
+  // pan's flare, and the lighting cutscene. Opacity only (maxAlpha), gold
+  // as drawn. flameCell is the flame's spot in the lamp's 48x112 cell.
+  var revealBloom = {
+    art: "great_lamp_fx",
+    sheet: "reveal_bloom",
+    flameCell: [24, 20],
+    maxAlpha: 1,
+    // The lighting cutscene: seconds into it (the lamp lights at atS, as
+    // SF.applyCutscene does), then rise, hold and fade.
+    lighting: { atS: 1.15, riseS: 0.25, holdS: 0.4, fadeS: 1.2 }
   };
 
   var breadcrumbs = {
@@ -130,6 +165,8 @@
     dir: DIR,
     art: art,
     landmark: landmark,
+    readyGlow: readyGlow,
+    revealBloom: revealBloom,
     breadcrumbs: breadcrumbs,
     dashEdges: dashEdges,
     glint: glint,

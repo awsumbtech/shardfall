@@ -78,9 +78,18 @@ SF.entityList = function (s) {
   // lamp draws only while the landmark's art is not loaded.
   var landmark = SF.game && SF.game.guidanceLandmark;
   if (landmark) landmark.attach(SF.game);
+  // LampReadyGlow and LampRevealBloom attach points: real-art add-ons that
+  // replace SF.drawLampCrystal's code-drawn ring and bloom. Drawn first, so
+  // they sit under and behind the lamp.
+  var readyGlow = SF.game && SF.game.lampReadyGlow;
+  if (readyGlow) readyGlow.attach(SF.game);
+  var revealBloom = SF.game && SF.game.lampRevealBloom;
+  if (revealBloom) revealBloom.attach(SF.game);
   list.push({
     y: SF.LAMP.y,
     draw: function (ctx) {
+      if (readyGlow) readyGlow.draw(ctx, lit);
+      if (revealBloom) revealBloom.draw(ctx);
       if (landmark && landmark.draw(ctx, lit)) return;
       SF.drawLampCrystal(ctx, lit);
     }
