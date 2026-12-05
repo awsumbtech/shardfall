@@ -671,18 +671,23 @@ SF.startDash = function (p) {
     var turned = SF.guideDash(p.x, p.y, dirx, diry, reach);
     if (turned) { dirx = turned.x; diry = turned.y; }
   }
+  var dashFeel = SF.game && SF.game.dashForgiveness;
+  var baseReach = reach;
+  if (dashFeel) reach = dashFeel.reachFor(p.x, p.y, dirx, diry, reach);
+  p.dashReach = reach;
   p.fx = dirx;
   p.fy = diry;
   p.dashFromX = p.x;
   p.dashFromY = p.y;
   p.dashGone = 0;
-  p.dashT = SF.DASH_TIME;
+  p.dashT = SF.DASH_TIME * (reach / baseReach);
   p.dvx = dirx * speed;
   p.dvy = diry * speed;
   p.dashHit = SF.raySolid(p.x, p.y, dirx, diry, reach);
-  p.dashCd = p.shardstep ? SF.DASH_CD_PLUS : SF.DASH_CD;
+  var dashRow = SF.FieldFeelData.dash;
+  p.dashCd = p.shardstep ? dashRow.cooldownPlusS : dashRow.cooldownS;
   p.dashId += 1;
-  p.iFrames = Math.max(p.iFrames, SF.DASH_TIME);
+  p.iFrames = Math.max(p.iFrames, p.dashT);
   p.swinging = false;
   p.trail = 0;
   SF.emit("dash");
@@ -1316,10 +1321,13 @@ SF.updatePlayer = function (dt) {
   p.px = p.x;
   p.py = p.y;
 
-  if ((SF.consumeDash || function () { return false; })()) {
+  var dashTap = (SF.consumeDash || function () { return false; })();
+  var dashFeel = SF.game && SF.game.dashForgiveness;
+  var dashAsk = dashFeel ? dashFeel.ask(p, dashTap, dt) : (dashTap ? "go" : "");
+  if (dashAsk === "go") {
     if (SF.startDash(p)) SF.noteHint("dash");
     else if (p.dashCd > 0.08) SF.pushToast("Dash is still cooling.", 1.2);
-  }
+  } else if (dashAsk === "cooling" && p.dashCd > 0.08) SF.pushToast("Dash is still cooling.", 1.2);
   if ((SF.consumeAttack || function () { return false; })()) SF.startSwing(p);
   if ((SF.consumeGrapple || function () { return false; })() && SF.fireGrapple) SF.fireGrapple(p, move);
   if ((SF.consumeInteract || function () { return false; })()) {
@@ -1468,8 +1476,10 @@ SF.updateCamera = function (dt) {
     targetX = spot ? (s.player.x + spot.x) * 0.5 : s.player.x;
     targetY = spot ? (s.player.y + spot.y) * 0.5 : s.player.y;
   } else {
-    targetX = s.player.x + s.player.fx * 26;
-    targetY = s.player.y + s.player.fy * 18;
+    var look = SF.game && SF.game.cameraLookAhead;
+    var lead = look ? look.offset(s.player, dt) : { x: s.player.fx * 26, y: s.player.fy * 18 };
+    targetX = s.player.x + lead.x;
+    targetY = s.player.y + lead.y;
   }
   var departHold = SF._depart && s.dialogue && s.dialogue.id === "cinderveil.act1.finale";
   var epiHold = SF._epiCam && s.dialogue && s.dialogue.id && s.dialogue.id.indexOf("cinderveil.kestrel.epilogue_") === 0;

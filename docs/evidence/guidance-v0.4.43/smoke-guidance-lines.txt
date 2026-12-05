@@ -1,0 +1,4 @@
+1:guidance ok: gap 56px, early tap 46px before the lip crosses; look-ahead 30/60/120fps 31.45/31.45/31.45px, reduced 0
+10:edge forgiveness: 358 stretched dashes, each already crossable from the lip
+11:tile span gap 60px: early tap from 1936 lands 2042, plain lands 1979
+312:smoke ok

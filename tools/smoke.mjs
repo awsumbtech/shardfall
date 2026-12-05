@@ -238,7 +238,7 @@ context.localStorage = {
 };
 vm.createContext(context);
 for (const file of [
-  "js/data.js",
+  "js/data.js", "js/data/field-feel.js", "js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js",
   "js/data/skills.js",
   "js/data/items.js",
   "js/data/party.js",
@@ -491,6 +491,155 @@ while (dash.player.dashT > 0 && stepped < 30) {
 if (!SF.walkable(dash.player.x, dash.player.y)) {
   console.error("simulated dash from the lip did not land", dash.player.x, dash.player.y);
   process.exit(1);
+}
+
+// Act 1 guidance pass (v0.4.43): DashForgiveness and CameraLookAhead.
+// The span is the teach gap. A slightly early or slightly late tap still
+// crosses, a tap just before the dash is ready is kept, and the camera
+// look-ahead is 0 under reduced motion. Values come from SF.FieldFeelData.
+{
+  const feel = SF.game && SF.game.dashForgiveness;
+  const look = SF.game && SF.game.cameraLookAhead;
+  const row = SF.FieldFeelData && SF.FieldFeelData.dash;
+  const camRow = SF.FieldFeelData && SF.FieldFeelData.camera;
+  if (!(feel instanceof SF.DashForgiveness) || !(look instanceof SF.CameraLookAhead)) fail("Game did not build DashForgiveness and CameraLookAhead");
+  if (!row || !camRow) fail("SF.FieldFeelData is missing its dash or camera row");
+  if (!(row.bufferMs >= 100 && row.bufferMs <= 150)) fail("dash buffer " + row.bufferMs + "ms is not 100-150ms");
+  if (!(row.edgeSlackPx > 0) || !(row.cooldownS > 0) || !(row.cooldownPlusS > 0)) fail("dash row is missing slack or cooldowns");
+  if (!(camRow.leadS > 0.2 && camRow.leadS < 0.4) || !(camRow.maxLeadPx > 0 && camRow.maxLeadPx <= 64)) fail("camera look-ahead is not small");
+  for (const file of ["js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js", "js/data/field-feel.js"]) {
+    const src = fs.readFileSync(file, "utf8");
+    if (/\bSF\.[A-Za-z_$][\w$]*\s*(=[^=]|\+=|-=)/.test(src)) fail(file + " assigns on SF");
+    if (/fillRect|strokeRect|\.arc\(|beginPath|Gradient|shadowBlur|globalCompositeOperation|\.filter\s*=/.test(src)) fail(file + " draws in code");
+  }
+  const page = fs.readFileSync("index.html", "utf8");
+  const worker = fs.readFileSync("sw.js", "utf8");
+  for (const file of ["js/data/field-feel.js", "js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js"]) {
+    if (!page.includes('src="' + file + '"')) fail("page omits " + file);
+    if (!worker.includes('"' + file + '"')) fail("precache omits " + file);
+  }
+
+  const y = span.y;
+  let edge = span.x;
+  while (SF.dashLegal(edge + 1, y) && edge < span.x + 400) edge += 1;
+  let lip = edge + 1;
+  while (!SF.dashLegal(lip, y) && lip < edge + 400) lip += 1;
+  const reach = SF.DASH_REACH;
+  if (!(lip - edge > 20 && lip - edge < reach)) fail("teach gap is " + (lip - edge) + "px wide; a base dash must cross it from the lip");
+  const keepDash = SF.consumeDash;
+  const keepMove = SF.readMove;
+  const place = (x, extra) => {
+    const st = freshPlay();
+    Object.assign(st.player, { x, y, px: x, py: y, safeX: Math.min(x, edge), safeY: y, fx: 1, fy: 0 }, extra || {});
+    feel.init();
+    return st;
+  };
+  const runDash = (st, frames) => {
+    let n = 0;
+    while (n < frames) {
+      SF.update(1 / 60);
+      n += 1;
+      if (st.player.dashId > 0 && st.player.dashT <= 0) break;
+    }
+    return st.player;
+  };
+  let taps = 0;
+  const tapOnce = () => {
+    if (taps <= 0) return false;
+    taps -= 1;
+    return true;
+  };
+  SF.consumeDash = tapOnce;
+
+  // Slightly early: 12px before the farthest-back spot a plain dash crosses from.
+  const earlyX = lip - reach - 12;
+  let st = place(earlyX);
+  taps = 1;
+  let pl = runDash(st, 30);
+  if (!(pl.x >= lip && SF.walkable(pl.x, pl.y))) fail("an early dash tap at the teach gap did not cross (" + pl.x.toFixed(1) + ", lip " + lip + ")");
+  if (st.player.hp !== st.player.maxHp) fail("the early teach-gap dash cost heart");
+  const keepSlack = row.edgeSlackPx;
+  row.edgeSlackPx = 0;
+  st = place(earlyX);
+  taps = 1;
+  pl = runDash(st, 30);
+  row.edgeSlackPx = keepSlack;
+  if (pl.x >= lip) fail("the early tap crossed with no edge forgiveness, so the early check proves nothing");
+  if (!SF.walkable(pl.x, pl.y) || st.player.hp !== st.player.maxHp) fail("a short dash at the teach gap did not settle safely on the near lip");
+  // Too early stays short: the stretch is bounded.
+  st = place(lip - reach - keepSlack - 10);
+  taps = 1;
+  pl = runDash(st, 30);
+  if (pl.x >= lip) fail("a dash far too early still crossed the teach gap");
+
+  // Slightly late: run at the lip, keep pushing into the gap, then tap.
+  st = place(edge - 40);
+  SF.readMove = () => ({ x: 1, y: 0 });
+  for (let i = 0; i < 40; i++) SF.update(1 / 60);
+  if (!(st.player.x > edge - 4 && SF.walkable(st.player.x, st.player.y))) fail("walking did not stop at the teach-gap lip (" + st.player.x.toFixed(1) + ")");
+  taps = 1;
+  pl = runDash(st, 30);
+  SF.readMove = keepMove;
+  if (!(pl.x >= lip)) fail("a late dash tap pinned at the teach-gap lip did not cross (" + pl.x.toFixed(1) + ")");
+  // Late while the feet already sink just past the lip.
+  st = place(edge + 3, { fall: 0.06 });
+  taps = 1;
+  pl = runDash(st, 30);
+  if (!(pl.x >= lip && SF.walkable(pl.x, pl.y))) fail("a late dash tap while sinking past the lip did not cross (" + pl.x.toFixed(1) + ")");
+
+  // Buffer: a tap 100ms before the cooldown ends fires when it ends.
+  st = place(edge - 4, { dashCd: 0.1 });
+  taps = 1;
+  SF.update(1 / 60);
+  if (st.player.dashId !== 0) fail("a buffered dash fired while still cooling");
+  pl = runDash(st, 40);
+  if (pl.dashId !== 1 || !(pl.x >= lip)) fail("a dash tap 100ms before ready was eaten (dashId " + pl.dashId + ", x " + pl.x.toFixed(1) + ")");
+  // A tap well before ready is dropped, not fired late.
+  st = place(edge - 4, { dashCd: 0.4 });
+  taps = 1;
+  for (let i = 0; i < 40; i++) SF.update(1 / 60);
+  if (st.player.dashId !== 0) fail("a dash tap 400ms early fired late");
+  const coolText = (st.toast && st.toast.text) || (st.toasts[0] && st.toasts[0].text) || "";
+  if (coolText.indexOf("cooling") < 0) fail("an early dash tap did not say the dash is cooling");
+  SF.consumeDash = keepDash;
+
+  // Camera look-ahead: small, frame-rate independent, 0 under reduced motion.
+  const keepReduce = SF.reduceMotion;
+  SF.reduceMotion = false;
+  const leadAt = (fps) => {
+    look.reset();
+    const p = { x: 1000, y: 300 };
+    let out = look.offset(p, 1 / fps);
+    // 0.2s of walking, before the lead reaches its cap, so the smoothing
+    // itself is what is compared across frame rates.
+    for (let i = 0; i < Math.round(fps * 0.2); i++) {
+      p.x += 150 / fps;
+      out = look.offset(p, 1 / fps);
+    }
+    return out;
+  };
+  const l30 = leadAt(30);
+  const l60 = leadAt(60);
+  const l120 = leadAt(120);
+  if (!(l60.x > 5 && l60.x <= camRow.maxLeadPx + 0.01 && Math.abs(l60.y) < 0.01)) fail("look-ahead while walking is " + l60.x.toFixed(2) + "px");
+  if (Math.abs(l30.x - l120.x) > 0.5) fail("look-ahead depends on frame rate: " + l30.x.toFixed(2) + " vs " + l120.x.toFixed(2));
+  SF.reduceMotion = true;
+  const lr = leadAt(60);
+  if (lr.x !== 0 || lr.y !== 0) fail("look-ahead is not 0 under reduced motion");
+  const camState = freshPlay();
+  Object.assign(camState.player, { x: span.x, y: span.y, px: span.x, py: span.y });
+  look.reset();
+  for (let i = 0; i < 30; i++) {
+    camState.player.x += 2.5;
+    SF.updateCamera(1 / 60);
+  }
+  const hw = (SF.viewW || 640) / 2;
+  const wantX = SF.clamp(camState.player.x, SF.bounds.x + hw, SF.bounds.x + SF.bounds.w - hw);
+  if (Math.abs(camState.camX - wantX) > 0.01) fail("camera led the player under reduced motion (" + camState.camX.toFixed(2) + " vs " + wantX.toFixed(2) + ")");
+  SF.reduceMotion = keepReduce;
+  look.reset();
+  console.log("guidance ok: gap " + (lip - edge) + "px, early tap " + (edge - (lip - reach - 12)) + "px before the lip crosses; look-ahead 30/60/120fps " +
+    l30.x.toFixed(2) + "/" + l60.x.toFixed(2) + "/" + l120.x.toFixed(2) + "px, reduced 0");
 }
 
 const guide = freshPlay();
@@ -2662,7 +2811,7 @@ SF.mountIsland("emberhold");
   layout.Art = { battleBg() {}, calm() { return true; } };
   vm.createContext(layout);
   for (const file of [
-    "js/data.js", "js/data/skills.js", "js/data/items.js", "js/data/party.js",
+    "js/data.js", "js/data/field-feel.js", "js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js", "js/data/skills.js", "js/data/items.js", "js/data/party.js",
     "js/data/enemies.js", "js/data/encounters.js", "js/dialogue.js",
     "js/audio.js", "js/music.js", "js/sfx.js", "js/save.js", "js/sim.js",
     "js/battle/events.js", "js/battle/formula.js", "js/battle/state.js",
@@ -5557,7 +5706,13 @@ function runGroundChecks() {
             n += 1;
           }
           const gone = G.dist(occupied.player.x, occupied.player.y, x, y);
-          const allowed = reachOf[mode] + 1;
+          // DashForgiveness may stretch a dash over a gap it already crosses
+          // from the lip, by at most edgeSlackPx. Nothing else goes farther.
+          const stretched = Math.max(reachOf[mode], occupied.player.dashReach || 0);
+          if (stretched > reachOf[mode] + G.FieldFeelData.dash.edgeSlackPx + 0.5) {
+            fail(mode + " dash stretched to " + stretched.toFixed(1) + "px from " + x + "," + y);
+          }
+          const allowed = stretched + 1;
           if (gone > allowed) {
             fail(mode + " dash moved " + gone.toFixed(1) + "px from " + x + "," + y + " (reach " + allowed + ")");
           }
@@ -5570,6 +5725,109 @@ function runGroundChecks() {
     }
   }
   if (sampled < 100) fail("dash reach sample was too small (" + sampled + ")");
+  // Edge forgiveness opens no new route: whenever a dash is stretched, a
+  // plain dash (no stretch) from the near lip on the same line must land on
+  // the same far ground. The starts below are the ones that reached a new
+  // place when the stretch ignored the gap width (scan, v0.4.43): the
+  // Shardstep ledge on Long Step and the rope-bridge gap at Vane's Perch.
+  const lipRow = G.FieldFeelData.dash;
+  const runFrom = (x, y, fx, fy, mode, slack) => {
+    const keep = lipRow.edgeSlackPx;
+    lipRow.edgeSlackPx = slack;
+    occupied.player.shardstep = mode === "plus";
+    occupied.flags.shardstep = mode === "plus";
+    occupied.upgrades = mode === "long" ? { longstep: true } : {};
+    Object.assign(occupied.player, { x, y, px: x, py: y, safeX: x, safeY: y, fx, fy,
+      dashCd: 0, dashT: 0, fall: 0, grappleT: 0, hx: 0, hy: 0, iFrames: 0, hp: 40 });
+    occupied.ghosts = [];
+    occupied.particles = [];
+    const started = G.startDash(occupied.player);
+    const usedReach = occupied.player.dashReach;
+    let n = 0;
+    while (started && occupied.player.dashT > 0 && n < 20) {
+      G.updatePlayer(0.02);
+      n += 1;
+    }
+    lipRow.edgeSlackPx = keep;
+    return started ? { x: occupied.player.x, y: occupied.player.y, reach: usedReach } : null;
+  };
+  const checkNoNewRoute = (label, x, y, fx, fy, mode) => {
+    const got = runFrom(x, y, fx, fy, mode, lipRow.edgeSlackPx);
+    if (!got) fail("no-new-route dash did not start: " + label);
+    if (!(got.reach > reachOf[mode] + 0.5)) return false;
+    let e = 0;
+    while (e < 400 && G.dashLegal(x + fx * (e + 1), y + fy * (e + 1))) e += 1;
+    const sx = x + fx * e;
+    const sy = y + fy * e;
+    const plain = runFrom(sx, sy, fx, fy, mode, 0);
+    // The plain lip dash must get at least as far along the line as the
+    // stretched one landed, so the stretch reached ground it already could.
+    const gotFar = (got.x - x) * fx + (got.y - y) * fy;
+    const plainFar = plain ? (plain.x - x) * fx + (plain.y - y) * fy : -1;
+    if (!plain || plainFar < gotFar - lipRow.landInsetPx - 1) {
+      fail("edge forgiveness opened a new route: " + label + " (stretched to " + got.reach.toFixed(1) + ", plain from the lip lands " +
+        (plain ? plain.x.toFixed(0) + "," + plain.y.toFixed(0) : "nowhere") + ", stretched lands " + got.x.toFixed(0) + "," + got.y.toFixed(0) + ")");
+    }
+    return true;
+  };
+  let stretchedChecks = 0;
+  for (const [label, x, y, a, mode] of [
+    ["scar to the Shardstep ledge", 2132, 968, 0, "long"],
+    ["hill to the hook ledge", 1868, 500, 0, "long"],
+    ["dock to Vane's Perch", 1328, 1304, 4, "long"],
+    ["Vane's Perch to the dock", 1328, 1436, 12, "base"]
+  ]) {
+    if (!G.dashLegal(x, y)) fail("no-new-route start is not ground: " + label);
+    if (checkNoNewRoute(label, x, y, Math.cos(a * Math.PI / 8), Math.sin(a * Math.PI / 8), mode)) stretchedChecks += 1;
+  }
+  for (const mode of ["base", "long", "plus"]) {
+    for (let y = 8; y < map.h * 16; y += 48) {
+      for (let x = 8; x < map.w * 16; x += 48) {
+        if (!G.dashLegal(x, y)) continue;
+        for (let a = 0; a < 16; a++) {
+          if (checkNoNewRoute(mode + " " + x + "," + y + " a" + a, x, y, Math.cos(a * Math.PI / 8), Math.sin(a * Math.PI / 8), mode)) stretchedChecks += 1;
+        }
+      }
+    }
+  }
+  if (stretchedChecks < 5) fail("edge forgiveness sample found only " + stretchedChecks + " stretched dashes");
+  console.log("edge forgiveness: " + stretchedChecks + " stretched dashes, each already crossable from the lip");
+  // The teach gap in the tile world: the broken span east of the lamp.
+  {
+    const ty = 280;
+    let edge = 1900;
+    while (G.dashLegal(edge + 1, ty) && edge < 2100) edge += 1;
+    let lip = edge + 1;
+    while (!G.dashLegal(lip, ty) && lip < edge + 200) lip += 1;
+    const reach = G.DASH_REACH;
+    if (!(lip - edge > 40 && lip - edge < reach)) fail("tile span gap is " + (lip - edge) + "px, not a base-dash gap");
+    const tryFrom = (x0) => {
+      occupied.player.shardstep = false;
+      occupied.flags.shardstep = false;
+      occupied.upgrades = {};
+      Object.assign(occupied.player, { x: x0, y: ty, px: x0, py: ty, safeX: x0, safeY: ty, fx: 1, fy: 0,
+        dashCd: 0, dashT: 0, fall: 0, grappleT: 0, hx: 0, hy: 0, iFrames: 0, hp: 40 });
+      if (!G.startDash(occupied.player)) return null;
+      let n = 0;
+      while (occupied.player.dashT > 0 && n < 20) {
+        G.updatePlayer(0.02);
+        n += 1;
+      }
+      return occupied.player.x;
+    };
+    const early = lip - reach - 12;
+    const landed = tryFrom(early);
+    if (!(landed >= lip)) fail("tile span: a 12px-early dash tap did not cross (" + landed + ", lip " + lip + ")");
+    if (occupied.player.hp !== 40) fail("tile span: the early dash cost heart");
+    const row = G.FieldFeelData.dash;
+    const keepSlack = row.edgeSlackPx;
+    row.edgeSlackPx = 0;
+    const plain = tryFrom(early);
+    row.edgeSlackPx = keepSlack;
+    if (!(plain < edge + 1)) fail("tile span: the early dash crossed without edge forgiveness, so the test proves nothing");
+    if (!G.walkable(plain, ty) || occupied.player.hp !== 40) fail("tile span: a short dash did not settle safely on the near lip");
+    console.log("tile span gap " + (lip - edge) + "px: early tap from " + early + " lands " + landed.toFixed(0) + ", plain lands " + plain.toFixed(0));
+  }
   G.state = keptState;
   G.worldSource = "";
   G.tileMap = null;

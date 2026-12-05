@@ -2,6 +2,10 @@
 
 Notes for someone playing, not a patch log of every file.
 
+## v0.4.43
+
+Dash is kinder. Tap it a moment before it is ready and it still fires. Tap it a little early at a gap and it still reaches the far lip. The camera looks a little ahead of where you run, and stays centered with reduced motion on.
+
 ## v0.4.42
 
 Fights are quicker: when only one foe is left, foe-aimed actions hit it right away with no extra tap to pick a target. Fights with two or more foes still ask.
