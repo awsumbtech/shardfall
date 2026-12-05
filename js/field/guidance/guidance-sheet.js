@@ -5,7 +5,7 @@
 // VisualObject at a world point. It never paints with code; an unloaded or
 // missing sheet draws nothing and reports false, so the caller can keep its
 // old look. Lifecycle: new GuidanceSheet(artId, sheet) -> load() -> draw()
-// each frame -> destroy(). Owned by the four guidance objects; it has no
+// each frame -> destroy(). Owned by the six guidance objects; it has no
 // attach point of its own. Published on the Game root (js/core/game.js
 // builds the owners), not on the SF bag, so it adds no counted assign.
 (function () {

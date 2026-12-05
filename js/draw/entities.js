@@ -88,9 +88,13 @@ SF.entityList = function (s) {
   list.push({
     y: SF.LAMP.y,
     draw: function (ctx) {
-      if (readyGlow) readyGlow.draw(ctx, lit);
-      if (revealBloom) revealBloom.draw(ctx);
-      if (landmark && landmark.draw(ctx, lit)) return;
+      // Glow and bloom only draw when the landmark is ready, so they never
+      // stack on the old lamp that draws as a fallback.
+      if (landmark && landmark.ready()) {
+        if (readyGlow) readyGlow.draw(ctx, lit);
+        if (revealBloom) revealBloom.draw(ctx);
+        if (landmark.draw(ctx, lit)) return;
+      }
       SF.drawLampCrystal(ctx, lit);
     }
   });

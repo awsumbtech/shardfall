@@ -7430,6 +7430,17 @@ function runGuidanceLampChecks(G, state) {
     if (!near || near.kind !== "lamp") fail("the lamp is not the nearest interact beside it");
     if (G.actionFor(state, near).label !== "Place shards") fail("the lamp action is not Place shards with 5 shards");
     const names2 = (list) => list.map((src) => String(src).replace(/^.*\/guidance\//, ""));
+    const lamp = owners.guidanceLandmark;
+    const keptUnlitImg = lamp.unlit.image;
+    const keptCrystal = G.drawLampCrystal;
+    let crystal = 0;
+    G.drawLampCrystal = function () { crystal += 1; };
+    lamp.unlit.setImage(null);
+    const stacked = names2(shots());
+    G.drawLampCrystal = keptCrystal;
+    lamp.unlit.setImage(keptUnlitImg);
+    if (stacked.length) fail("when only the landmark failed, the lamp still drew " + stacked.join(", ") + " (glow and bloom must not stack on the old lamp)");
+    if (!crystal) fail("the old lamp did not draw when only the landmark failed");
     const before = names2(shots());
     if (before.join() !== "great_lamp_fx/v1/ready_glow.png,great_lamp/v1/unlit.png") fail("with 5 shards the lamp drew " + before.join(", ") + " (want the ready glow under the unlit lamp)");
     state.shardsHeld = 4;
