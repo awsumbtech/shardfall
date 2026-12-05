@@ -8,7 +8,8 @@
 // lead is 0. Lifecycle: Game.init builds the one instance as
 // game.cameraLookAhead; SF.updateCamera in js/sim.js is the single attach
 // point. It keeps the last position and the current lead, and never draws.
-// Values live in js/data/field-feel.js (camera row). The constructor is a
+// Values live in js/data/field-feel.js (camera row) only; a missing number
+// fails closed (lead 0) after a console.error. The constructor is a
 // counted CameraLookAhead assign in js/data.js.
 (function () {
   var sf = window.SF;
@@ -49,7 +50,18 @@
 
   CameraLookAhead.prototype.row = function () {
     var feel = sf.FieldFeelData;
-    return (feel && feel.camera) || {};
+    return (feel && feel.camera) || null;
+  };
+
+  CameraLookAhead.prototype.need = function (row, name) {
+    var v = row && row[name];
+    if (typeof v !== "number" || !isFinite(v) || v < 0) {
+      if (typeof console !== "undefined" && console.error) {
+        console.error("CameraLookAhead: FieldFeelData.camera." + name + " is missing");
+      }
+      return null;
+    }
+    return v;
   };
 
   CameraLookAhead.prototype.reduced = function () {
@@ -65,13 +77,19 @@
   // The lead to add to the player's position this frame.
   CameraLookAhead.prototype.offset = function (p, dt) {
     var row = this.row();
-    var lead = row.leadS > 0 ? row.leadS : 0;
-    var cap = row.maxLeadPx > 0 ? row.maxLeadPx : 0;
+    var lead = this.need(row, "leadS");
+    var cap = this.need(row, "maxLeadPx");
+    var k = this.need(row, "k");
+    var jump = this.need(row, "teleportPx");
+    var maxDt = this.need(row, "maxDtS");
+    if (lead == null || cap == null || k == null || jump == null || maxDt == null) {
+      this.reset();
+      return { x: 0, y: 0 };
+    }
     if (!p || !lead || !cap || this.reduced()) {
       this.reset();
       return { x: 0, y: 0 };
     }
-    var maxDt = row.maxDtS > 0 ? row.maxDtS : 0.05;
     var step = Math.min(Math.max(dt || 0, 0), maxDt);
     if (this.lastX == null || !(step > 0)) {
       if (this.lastX == null) {
@@ -84,7 +102,6 @@
     var my = p.y - this.lastY;
     this.lastX = p.x;
     this.lastY = p.y;
-    var jump = row.teleportPx > 0 ? row.teleportPx : 120;
     if (mx * mx + my * my > jump * jump) {
       this.x = 0;
       this.y = 0;
@@ -97,7 +114,6 @@
       tx *= cap / len;
       ty *= cap / len;
     }
-    var k = row.k > 0 ? row.k : 6;
     var blend = 1 - Math.exp(-k * step);
     this.x += (tx - this.x) * blend;
     this.y += (ty - this.y) * blend;

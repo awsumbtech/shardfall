@@ -636,10 +636,167 @@ if (!SF.walkable(dash.player.x, dash.player.y)) {
   const hw = (SF.viewW || 640) / 2;
   const wantX = SF.clamp(camState.player.x, SF.bounds.x + hw, SF.bounds.x + SF.bounds.w - hw);
   if (Math.abs(camState.camX - wantX) > 0.01) fail("camera led the player under reduced motion (" + camState.camX.toFixed(2) + " vs " + wantX.toFixed(2) + ")");
+  // P2-1: at dash speed the lead hits the cap (camera-look-ahead.js cap path).
+  SF.reduceMotion = false;
+  look.reset();
+  const dashSpeed = SF.DASH_SPEED;
+  if (!(dashSpeed > 500 && dashSpeed < 600)) fail("DASH_SPEED is " + dashSpeed + ", expected ~562");
+  const capP = { x: 1000, y: 300 };
+  let capOut = look.offset(capP, 1 / 60);
+  for (let i = 0; i < 180; i++) {
+    capP.x += dashSpeed / 60;
+    capOut = look.offset(capP, 1 / 60);
+  }
+  const capMag = Math.hypot(capOut.x, capOut.y);
+  if (Math.abs(capMag - camRow.maxLeadPx) > 0.01) {
+    fail("look-ahead at dash speed (" + dashSpeed.toFixed(1) + " px/s) is " + capMag.toFixed(3) + ", cap is " + camRow.maxLeadPx);
+  }
+
+  // P2-2: a jump bigger than teleportPx zeros the lead with no swing, and
+  // standing still decays the lead to 0.
+  look.reset();
+  const jumpP = { x: 1000, y: 300 };
+  look.offset(jumpP, 1 / 60);
+  for (let i = 0; i < 30; i++) {
+    jumpP.x += 150 / 60;
+    look.offset(jumpP, 1 / 60);
+  }
+  if (!(Math.hypot(look.x, look.y) > 5)) fail("look-ahead did not build before the teleport test");
+  jumpP.x += camRow.teleportPx + 1;
+  const afterJump = look.offset(jumpP, 1 / 60);
+  if (afterJump.x !== 0 || afterJump.y !== 0 || look.x !== 0 || look.y !== 0) {
+    fail("look-ahead after a " + (camRow.teleportPx + 1) + "px jump is not 0");
+  }
+  jumpP.x += 150 / 60;
+  const afterJumpWalk = look.offset(jumpP, 1 / 60);
+  if (afterJumpWalk.x < 0 || afterJumpWalk.x > 8) {
+    fail("look-ahead swung after a teleport (" + afterJumpWalk.x.toFixed(2) + ")");
+  }
+  look.reset();
+  const stillP = { x: 1000, y: 300 };
+  look.offset(stillP, 1 / 60);
+  for (let i = 0; i < 30; i++) {
+    stillP.x += 150 / 60;
+    look.offset(stillP, 1 / 60);
+  }
+  if (!(Math.hypot(look.x, look.y) > 5)) fail("look-ahead did not build before the stand-still test");
+  let stillOut;
+  for (let i = 0; i < 120; i++) stillOut = look.offset(stillP, 1 / 60);
+  if (Math.hypot(stillOut.x, stillOut.y) > 0.05) {
+    fail("look-ahead did not decay to 0 while standing (" + stillOut.x.toFixed(3) + ")");
+  }
+
+  // P3-1: leaving a cutscene, reveal, or Cantor camera resets the lead so
+  // the follow cam does not inherit a stale last position.
+  look.reset();
+  const leaveP = camState.player;
+  Object.assign(leaveP, { x: 1000, y: 700, px: 1000, py: 700 });
+  camState.mode = "play";
+  camState.revealPan = null;
+  camState.approach = null;
+  for (let i = 0; i < 30; i++) {
+    leaveP.x += 2.5;
+    SF.updateCamera(1 / 60);
+  }
+  if (!(Math.hypot(look.x, look.y) > 5)) fail("look-ahead did not build before the camera-reset test");
+  const builtLead = { x: look.x, y: look.y, lastX: look.lastX };
+  camState.mode = "cutscene";
+  SF.updateCamera(1 / 60);
+  if (look.x !== 0 || look.y !== 0 || look.lastX != null) {
+    fail("look-ahead was not reset in the cutscene camera branch");
+  }
+  camState.mode = "play";
+  leaveP.x = 1000;
+  leaveP.y = 700;
+  const firstFollow = look.offset(leaveP, 1 / 60);
+  if (firstFollow.x !== 0 || firstFollow.y !== 0) {
+    fail("look-ahead swung on the first follow frame after a cutscene (" + firstFollow.x.toFixed(2) + ")");
+  }
+  camState.mode = "play";
+  look.x = builtLead.x;
+  look.y = builtLead.y;
+  look.lastX = 1000;
+  look.lastY = 700;
+  camState.revealPan = { t: 0, dur: 2 };
+  SF.updateCamera(1 / 60);
+  if (look.x !== 0 || look.lastX != null) fail("look-ahead was not reset in the reveal camera branch");
+  camState.revealPan = null;
+  look.x = builtLead.x;
+  look.y = builtLead.y;
+  look.lastX = 1000;
+  look.lastY = 700;
+  const keepCantor = SF.cantorWorldPos;
+  SF.cantorWorldPos = () => ({ x: 200, y: 200 });
+  camState.approach = { kind: "cantor" };
+  SF.updateCamera(1 / 60);
+  if (look.x !== 0 || look.lastX != null) fail("look-ahead was not reset in the Cantor camera branch");
+  camState.approach = null;
+  SF.cantorWorldPos = keepCantor;
+
+  // P2-3: stale buffer, and the 120 ms buffer edge.
+  if (typeof feel.nowMs !== "function") fail("DashForgiveness.nowMs is not a method");
+  const keepNow = feel.nowMs.bind(feel);
+  let clock = 10000;
+  feel.nowMs = () => clock;
+  feel.init();
+  feel.lastSeenMs = clock;
+  const staleP = { dashCd: 0.05, dashT: 0 };
+  if (feel.ask(staleP, true, 1 / 60) === "go") fail("a buffered dash fired while cooling (stale setup)");
+  if (!(feel.heldMs > 0)) fail("a dash tap inside the buffer was not kept");
+  clock += row.staleMs + 1;
+  staleP.dashCd = 0;
+  const staleAsk = feel.ask(staleP, false, 1 / 60);
+  if (staleAsk === "go" || feel.heldMs !== 0) fail("a buffered dash survived past staleMs (" + staleAsk + ", held " + feel.heldMs + ")");
+  // Just inside the buffer: a tap with wait == bufferMs is kept (not
+  // "cooling") and, through the normal update loop, fires when ready.
+  feel.init();
+  clock = 20000;
+  feel.nowMs = () => clock;
+  const edgeProbe = { dashCd: row.bufferMs / 1000, dashT: 0 };
+  const edgeAsk = feel.ask(edgeProbe, true, 1 / 60);
+  if (edgeAsk === "cooling" || feel.heldMs <= 0) fail("a tap at exactly bufferMs was dropped");
+  feel.init();
+  st = place(edge - 4, { dashCd: row.bufferMs / 1000, dashT: 0 });
+  taps = 1;
+  SF.consumeDash = tapOnce;
+  clock += 1000 / 60;
+  SF.update(1 / 60);
+  if (st.player.dashId !== 0) fail("a tap at exactly bufferMs fired while still cooling");
+  if (!(feel.heldMs > 0)) fail("a tap at exactly bufferMs was not kept after the update frame");
+  SF.consumeDash = () => false;
+  for (let i = 0; i < 12; i++) {
+    clock += 1000 / 60;
+    SF.update(1 / 60);
+  }
+  if (st.player.dashId !== 1) fail("a tap at exactly bufferMs did not fire when the dash was ready (dashId " + st.player.dashId + ")");
+  // Just outside the buffer: one millisecond past bufferMs is dropped.
+  feel.init();
+  clock = 30000;
+  feel.nowMs = () => clock;
+  st = place(edge - 4, { dashCd: row.bufferMs / 1000 + 0.001, dashT: 0 });
+  const outAsk = feel.ask(st.player, true, 1 / 60);
+  if (outAsk !== "cooling" || feel.heldMs !== 0) fail("a tap 1ms past bufferMs was kept (" + outAsk + ")");
+  for (let i = 0; i < 20; i++) {
+    clock += 1000 / 60;
+    SF.update(1 / 60);
+  }
+  if (st.player.dashId !== 0) fail("a tap 1ms past bufferMs fired late");
+  feel.nowMs = keepNow;
+  feel.init();
+  SF.consumeDash = keepDash;
+
+  // applyReach owns the stretched dashT / i-frames (P3-4).
+  if (typeof feel.applyReach !== "function") fail("DashForgiveness.applyReach is missing");
+  const stretch = { iFrames: 0 };
+  feel.applyReach(stretch, 90, 114);
+  if (Math.abs(stretch.dashT - SF.DASH_TIME * (114 / 90)) > 1e-9 || stretch.iFrames !== stretch.dashT || stretch.dashReach !== 114) {
+    fail("applyReach did not grow dashT and i-frames with the stretched reach");
+  }
+
   SF.reduceMotion = keepReduce;
   look.reset();
-  console.log("guidance ok: gap " + (lip - edge) + "px, early tap " + (edge - (lip - reach - 12)) + "px before the lip crosses; look-ahead 30/60/120fps " +
-    l30.x.toFixed(2) + "/" + l60.x.toFixed(2) + "/" + l120.x.toFixed(2) + "px, reduced 0");
+  console.log("guidance ok: code-world span at y=" + y + " is " + (lip - edge) + "px (live tile strip at y=280 is 73px, tile-collision smoke at y=280 is 60px); early tap " + (edge - (lip - reach - 12)) + "px before the lip crosses; look-ahead 30/60/120fps " +
+    l30.x.toFixed(2) + "/" + l60.x.toFixed(2) + "/" + l120.x.toFixed(2) + "px, dash-speed cap " + capMag.toFixed(2) + "px, reduced 0");
 }
 
 const guide = freshPlay();

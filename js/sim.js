@@ -666,28 +666,34 @@ SF.startDash = function (p) {
   dirx /= dir;
   diry /= dir;
   var reach = speed * SF.DASH_TIME;
-  p.dashReach = reach;
   if (SF.guideDash) {
     var turned = SF.guideDash(p.x, p.y, dirx, diry, reach);
     if (turned) { dirx = turned.x; diry = turned.y; }
   }
   var dashFeel = SF.game && SF.game.dashForgiveness;
   var baseReach = reach;
-  if (dashFeel) reach = dashFeel.reachFor(p.x, p.y, dirx, diry, reach);
-  p.dashReach = reach;
+  if (!dashFeel) {
+    if (typeof console !== "undefined" && console.error) console.error("startDash: DashForgiveness is missing");
+  } else {
+    reach = dashFeel.reachFor(p.x, p.y, dirx, diry, reach);
+  }
   p.fx = dirx;
   p.fy = diry;
   p.dashFromX = p.x;
   p.dashFromY = p.y;
   p.dashGone = 0;
-  p.dashT = SF.DASH_TIME * (reach / baseReach);
   p.dvx = dirx * speed;
   p.dvy = diry * speed;
   p.dashHit = SF.raySolid(p.x, p.y, dirx, diry, reach);
   var dashRow = SF.FieldFeelData.dash;
   p.dashCd = p.shardstep ? dashRow.cooldownPlusS : dashRow.cooldownS;
   p.dashId += 1;
-  p.iFrames = Math.max(p.iFrames, p.dashT);
+  if (dashFeel) dashFeel.applyReach(p, baseReach, reach);
+  else {
+    p.dashReach = reach;
+    p.dashT = SF.DASH_TIME;
+    p.iFrames = Math.max(p.iFrames, p.dashT);
+  }
   p.swinging = false;
   p.trail = 0;
   SF.emit("dash");
@@ -1441,6 +1447,7 @@ SF.updateCamera = function (dt) {
   var s = SF.state;
   var targetX;
   var targetY;
+  var followCam = false;
   if (s.mode === "title") {
     targetX = 190 + Math.sin(SF.anim * 0.12) * 34;
     targetY = -180 + Math.cos(SF.anim * 0.1) * 18;
@@ -1476,11 +1483,21 @@ SF.updateCamera = function (dt) {
     targetX = spot ? (s.player.x + spot.x) * 0.5 : s.player.x;
     targetY = spot ? (s.player.y + spot.y) * 0.5 : s.player.y;
   } else {
+    followCam = true;
     var look = SF.game && SF.game.cameraLookAhead;
-    var lead = look ? look.offset(s.player, dt) : { x: s.player.fx * 26, y: s.player.fy * 18 };
-    targetX = s.player.x + lead.x;
-    targetY = s.player.y + lead.y;
+    if (!look) {
+      if (typeof console !== "undefined" && console.error) {
+        console.error("updateCamera: CameraLookAhead is missing; the camera will not look ahead");
+      }
+      targetX = s.player.x;
+      targetY = s.player.y;
+    } else {
+      var lead = look.offset(s.player, dt);
+      targetX = s.player.x + lead.x;
+      targetY = s.player.y + lead.y;
+    }
   }
+  if (!followCam && SF.game && SF.game.cameraLookAhead) SF.game.cameraLookAhead.reset();
   var departHold = SF._depart && s.dialogue && s.dialogue.id === "cinderveil.act1.finale";
   var epiHold = SF._epiCam && s.dialogue && s.dialogue.id && s.dialogue.id.indexOf("cinderveil.kestrel.epilogue_") === 0;
   if (SF.bounds && s.mode !== "title" && !SF.debugOverview && !departHold && !epiHold) {

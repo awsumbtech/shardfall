@@ -8,22 +8,21 @@
 //    edgeSlackPx so a slightly early tap still reaches the far lip.
 //    A late tap needs nothing extra: walking can't leave the lip, and a
 //    dash may still start while the feet sink.
+//  - applyReach: when the dash is stretched, dashT and i-frames grow with
+//    the reach so the dash keeps the same speed and stays invulnerable
+//    for the whole crossing.
 // Lifecycle: Game.init builds the one instance as game.dashForgiveness;
 // js/sim.js is the single attach point (SF.updatePlayer asks it about the
-// tap, SF.startDash asks it about the reach). It keeps one number (the held
-// tap) and never draws. Values live in js/data/field-feel.js (dash row).
-// The constructor is a counted DashForgiveness assign in js/data.js.
+// tap, SF.startDash asks it about the reach and timers). It keeps one
+// number (the held tap) and never draws. Values live in
+// js/data/field-feel.js (dash row). The constructor is a counted
+// DashForgiveness assign in js/data.js.
 (function () {
   var sf = window.SF;
   var DashForgiveness = sf && sf.DashForgiveness;
   if (typeof DashForgiveness !== "function") {
     throw new Error("DashForgiveness constructor missing");
   }
-
-  var nowMs = function () {
-    if (typeof performance !== "undefined" && performance.now) return performance.now();
-    return Date.now();
-  };
 
   DashForgiveness.prototype.init = function () {
     this.heldMs = 0;
@@ -47,14 +46,27 @@
     this._attached = false;
   };
 
-  DashForgiveness.prototype.row = function () {
-    var feel = sf.FieldFeelData;
-    return (feel && feel.dash) || {};
+  DashForgiveness.prototype.nowMs = function () {
+    if (typeof performance !== "undefined" && performance.now) return performance.now();
+    return Date.now();
   };
 
+  DashForgiveness.prototype.row = function () {
+    var feel = sf.FieldFeelData;
+    return (feel && feel.dash) || null;
+  };
+
+  // Read a dash-row number from data only. An explicit 0 is allowed (a
+  // value turned off). A missing, non-numeric, or negative value fails.
   DashForgiveness.prototype.num = function (name) {
-    var v = this.row()[name];
-    return typeof v === "number" && v > 0 ? v : 0;
+    var row = this.row();
+    var v = row && row[name];
+    if (typeof v !== "number" || !isFinite(v) || v < 0) {
+      var msg = "DashForgiveness: FieldFeelData.dash." + name + " is missing";
+      if (typeof console !== "undefined" && console.error) console.error(msg);
+      throw new Error(msg);
+    }
+    return v;
   };
 
   DashForgiveness.prototype.ready = function (p) {
@@ -65,11 +77,11 @@
   // dash should start now, "cooling" when a tap came too early to keep,
   // and "" otherwise.
   DashForgiveness.prototype.ask = function (p, tapped, dt) {
-    var now = nowMs();
+    var now = this.nowMs();
     var stale = this.num("staleMs");
-    if (this.lastSeenMs != null && stale > 0 && now - this.lastSeenMs > stale) this.heldMs = 0;
-    this.lastSeenMs = now;
     var buffer = this.num("bufferMs");
+    if (this.lastSeenMs != null && now - this.lastSeenMs > stale) this.heldMs = 0;
+    this.lastSeenMs = now;
     if (tapped) this.heldMs = buffer;
     var want = tapped || this.heldMs > 0;
     if (want && this.ready(p)) {
@@ -114,5 +126,14 @@
     far = Math.min(reach + slack, lip + inset);
     while (far > lip && !legal(x + nx * far, y + ny * far)) far -= 1;
     return far;
+  };
+
+  // Apply a (possibly stretched) reach to the dash timers. A longer reach
+  // keeps the same speed, so dashT and i-frames grow with it.
+  DashForgiveness.prototype.applyReach = function (p, baseReach, reach) {
+    var time = sf.DASH_TIME;
+    p.dashReach = reach;
+    p.dashT = (baseReach > 0 && time > 0) ? time * (reach / baseReach) : time;
+    p.iFrames = Math.max(p.iFrames || 0, p.dashT);
   };
 })();
