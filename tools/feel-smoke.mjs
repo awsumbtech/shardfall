@@ -13,7 +13,7 @@ context.localStorage = {
 context.navigator = {};
 vm.createContext(context);
 for (const file of [
-  "js/data.js",
+  "js/data.js", "js/data/field-feel.js", "js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js",
   "js/content/dialogue/emberhold.js",
   "js/content/dialogue/cinderveil.js",
   "js/dialogue.js",

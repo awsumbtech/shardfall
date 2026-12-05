@@ -546,7 +546,8 @@ SF.syncUI = function () {
   if (s.mode === "play" && pstat.hurt > 0 && !SF.calm()) hurtA = Math.min(0.2, (pstat.hurt / 0.28) * 0.2);
   document.getElementById("hurt").style.opacity = hurtA.toFixed(3);
 
-  var dashMax = pstat.shardstep ? SF.DASH_CD_PLUS : SF.DASH_CD;
+  var dashRow = SF.FieldFeelData.dash;
+  var dashMax = pstat.shardstep ? dashRow.cooldownPlusS : dashRow.cooldownS;
   var dashP = dashMax <= 0 ? 0 : SF.clamp(pstat.dashCd / dashMax, 0, 1);
   var dashBtn = document.getElementById("btn-dash");
   dashBtn.style.setProperty("--p", dashP.toFixed(3));

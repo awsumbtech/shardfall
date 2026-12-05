@@ -119,7 +119,7 @@ People added for Act 2, each with one placeholder line until the script is appro
 
 ### Exploration
 
-The camera is top-down and follows the Wayfarer, a little ahead of their facing, and it stops at the island edge. The picture is 640×360. Wider screens show more to the sides. The height stays 360. The hero is 24×38 pixels, about a tenth of that height, drawn 1:1 with the 16-pixel tiles.
+The camera is top-down and follows the Wayfarer, looking a little ahead of where they are moving (see Guidance below), and it stops at the island edge. The picture is 640×360. Wider screens show more to the sides. The height stays 360. The hero is 24×38 pixels, about a tenth of that height, drawn 1:1 with the 16-pixel tiles.
 
 Land is a union of circles, plus one rectangle for the rope bridge. Walking slides along an edge and cannot leave. Dashing can. Off the land, the Hush holds you for a moment. If the dash ends in cloud, the hand hauls you back to the last safe ground and the fall costs a little heart. If that would drop you, you wake at the stones instead, with a bit more than half a heart, and you do not lose shards.
 
@@ -137,6 +137,17 @@ Points of interest in v0.1:
 - The Wrong Sky, behind the standing stones.
 - The rope bridge, Vane's Perch, the Quickmercy, and her nameplate.
 - Whisper Hollow.
+
+### Guidance: the world teaches the way (Act 1, v0.4.43+)
+
+A first-time player should find the route in Emberhold and cross the first dash gap without reading a line. The world does the teaching; dialogue only confirms it.
+
+- **Landmark.** The Great Lamp is the one tall, distinct shape that pulls the eye from most of the island. It needs a taller real-image landmark sprite from Game Art & Motion (requested; not in yet).
+- **Breadcrumbs.** Small lights along the main route: waking stones, Maren's cottage, the lamp, the lip of the span. Real image art, placed by map data, one object that owns the trail (art requested).
+- **Signifiers.** Usable things say "use me": a worn, lit ledge at dash lips, a glint on interactables. Real image art, its own object, values in data (art requested).
+- **Teach the dash by doing.** The broken span east of the lamp is the first dash gap and it is safe: no foes nearby, and a dash that comes up short settles back on the near lip with no fall and no lost heart. The player has to cross it for the alcove shard. The gap is under a base dash (90 px) on every measured walk line: 56 px in the code-world span circle (y = 288, the early smoke), 60 px in the tile collision map at y = 280, and 73 px on a live new-save strip at y = 280 (edge x 1974 to far lip x 2047). The live width includes the sky mask; the two smoke figures do not.
+- **Forgiving dash (built, v0.4.43).** `DashForgiveness` (`js/field/dash-forgiveness.js`) keeps a tap for 120 ms when the dash is not ready yet, and stretches a dash that would end in a gap by up to 24 px so a slightly early tap still reaches the far lip. A late tap needs nothing extra: walking cannot leave the lip. `applyReach` grows `dashT` and i-frames with a stretched reach so the dash keeps the same speed. Numbers live in `js/data/field-feel.js` (`dash` row).
+- **Camera look-ahead (built, v0.4.43).** `CameraLookAhead` (`js/field/camera-look-ahead.js`): lead = velocity × 0.3 s, capped at 48 px, smoothed with 1 − exp(−6·dt). A walk (150 px/s) ends up about 20 px ahead of the Wayfarer (the 844×390 strip measured 20.15 px); a dash hits the 48 px cap; standing still decays to centered. It is 0 under reduced motion. Numbers live in `js/data/field-feel.js` (`camera` row).
 
 ### Combat
 
@@ -358,19 +369,6 @@ Tested at 1280×720, 1920×1080, and a phone-sized landscape viewport. Upright p
 
 Keyboard and mouse are the desk controls. The on-screen buttons stay hidden there.
 
-## v0.1 content lock
-
-In the build, and not negotiable without a doc edit:
-
-- Emberhold, the span, Cinderstep, the rope bridge, Vane's Perch, Whisper Hollow.
-- Wisp, Brumekin, Choirling.
-- Maren, Kestrel, the Cantor, three inscriptions.
-- The lamp quest, five shards, Shardstep, the Cinderveil hook.
-- Levels 1–4, two blossoms, one save slot, title / continue / new game / reset, Reduce flashing, the v0.1.1 note.
-- No second island, no grapple, no inventory screen, no faction meters.
-
-That lock is the v0.1 build. v0.2 adds Cinderveil, the grapple, the hand menu, and the Cinder Maw. Faction meters are still later.
-
 ## Roadmap
 
 These are intentions, not promises. Each one should stay fun in a short sitting and still be a phone game.
@@ -390,19 +388,6 @@ The Hollow Choir's island. The Cantor is a host. You can interrupt a rite, walk 
 ### v0.5 — Archipelago
 
 Several lamps, and an overworld that is still a cloud sea rather than a menu of names. Each lamp you relight changes the color of the Hush nearby. One large island carries a Hushborn the size of a chapel, built from the same rules as a brumekin and a Choirling, not a new game. More than one save slot. The hand-shard finally answers, a little, about what it wants. That answer should be playable, not a paragraph.
-
-## Open questions
-
-These are for Brian. v0.1 picked an answer so the build could exist. None of them are load-bearing if he wants the other one.
-
-1. **The Wayfarer's name.** Silent, and unnamed, for now. A name you type once on the title would be easy. A fixed name he likes would also be easy.
-2. **Cinderveil.** The name stayed. Act 1 lands there.
-3. **How hard the Hush bites.** Death and a missed dash currently give you back, minus a little heart. A harsher version could keep a shard, or fray the lamp, or cost time. The gentle version is what is built.
-4. **The Cantor.** Rival, tragic ally, or a third route you can actually walk in v0.4. v0.1 only promises that they are polite and that they are not done.
-5. **Art.** v0.3 draws the sprites in code (palette grids, no downloaded images). A later pass can redraw individual characters without changing `Art.sprite`.
-6. **The hand.** Dash, then the grapple, then five shard purchases. That is the v0.2 answer.
-7. **How much they talk.** Act 1 is a full script now, still one or two sentences a box. If a scene runs long on the phone, cut a line before adding one.
-8. **Sound.** On after the first tap, with separate music and effects sliders, and easy to mute. Haptics start on, for a hit, a shard, and the lamp. It can still default to muted if the phone speaker is the wrong call.
 
 ## Tinkering
 

@@ -9,7 +9,7 @@ const baselinePath = path.join("tools", "battle-parity-baseline.json");
 const record = process.argv.includes("--record");
 
 const CORE = [
-  "js/data.js",
+  "js/data.js", "js/data/field-feel.js", "js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js",
   "js/data/skills.js",
   "js/data/items.js",
   "js/data/party.js",

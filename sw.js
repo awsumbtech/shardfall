@@ -3,7 +3,7 @@
 // App-shell cache for https://awsumbtech.github.io/shardfall/ and a local server.
 // Paths are relative to this file so the same worker works at /shardfall/.
 // CACHE is the precache version. A new name drops every older shell.
-var CACHE = "shardfall-v0.4.42";
+var CACHE = "shardfall-v0.4.43";
 
 var SHELL = [
   "index.html",
@@ -22,6 +22,7 @@ var SHELL = [
   "js/data/encounters.js",
   "js/data/battle-backdrops.js",
   "js/data/battle-foes.js",
+  "js/data/field-feel.js",
   "js/content/dialogue/emberhold.js",
   "js/content/dialogue/cinderveil.js",
   "js/content/dialogue/act1-scenes.js",
@@ -37,6 +38,8 @@ var SHELL = [
   "js/feel.js",
   "js/save.js",
   "js/sim.js",
+  "js/field/dash-forgiveness.js",
+  "js/field/camera-look-ahead.js",
   "js/cinder.js",
   "js/content/maps/kinds.js",
   "js/content/maps/chart.js",

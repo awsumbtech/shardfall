@@ -47,6 +47,24 @@
     if (typeof FoeSprite !== "function") throw new Error("BattleFoeSprite missing");
     this.battleFoeSprite = new FoeSprite();
     if (typeof this.battleFoeSprite.loadReady === "function") this.battleFoeSprite.loadReady();
+    // The field dash's buffer and edge forgiveness, and the camera's
+    // look-ahead. js/sim.js is their single attach point; this only builds
+    // them. Harnesses that load only the core files have neither.
+    var DashFeel = window.SF && window.SF.DashForgiveness;
+    var wantField = !!(window.SF && window.SF.FieldFeelData && window.SF.FieldFeelData.dash);
+    if (typeof DashFeel === "function" && typeof DashFeel.prototype.ask === "function") {
+      this.dashForgiveness = new DashFeel();
+      this.dashForgiveness.attach(this);
+    } else if (wantField && typeof console !== "undefined" && console.error) {
+      console.error("Game.init: DashForgiveness is missing");
+    }
+    var Look = window.SF && window.SF.CameraLookAhead;
+    if (typeof Look === "function" && typeof Look.prototype.offset === "function") {
+      this.cameraLookAhead = new Look();
+      this.cameraLookAhead.attach(this);
+    } else if (wantField && typeof console !== "undefined" && console.error) {
+      console.error("Game.init: CameraLookAhead is missing");
+    }
     return this;
   };
 

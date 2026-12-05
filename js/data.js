@@ -3,7 +3,7 @@
 var SF = window.SF || {};
 window.SF = SF;
 
-SF.VERSION = "0.4.42";
+SF.VERSION = "0.4.43";
 SF.SAVE_KEY = "shardfall.v1";
 SF.MUTE_KEY = "shardfall.mute";
 SF.FLASH_KEY = "shardfall.reduceFlash";
@@ -21,14 +21,23 @@ SF.DASH_REACH_PLUS = 175;
 SF.DASH_SPEED_PLUS = SF.DASH_REACH_PLUS / SF.DASH_TIME;
 // Bonus length for the Long Step upgrade, as a multiple of the normal dash.
 SF.LONGSTEP = 1.2;
-// Dash aim assist: how far the aim may turn, in degrees, toward land.
-SF.DASH_ASSIST_ANGLE = 20;
 // Opaque ground kept between the feet and a drawn-sky pixel.
 SF.SKY_CLEAR = 5;
 // Paint at or below this alpha is sky. The island drop shadow is about 40.
 SF.SKY_ALPHA = 64;
-SF.DASH_CD = 1.15;
-SF.DASH_CD_PLUS = 0.78;
+// Dash cooldowns, the input buffer, edge forgiveness, aim assist, and the
+// camera look-ahead live in js/data/field-feel.js (SF.FieldFeelData).
+// Counted publication of that catalog and of the two field-feel objects.
+// They sit here, not in js/main.js, because this file gave up the three
+// dash numbers they replace (per-file ratchet). Methods attach in
+// js/field/dash-forgiveness.js and js/field/camera-look-ahead.js.
+SF.FieldFeelData = SF.FieldFeelData || {};
+SF.DashForgiveness = function DashForgiveness() {
+  this.init();
+};
+SF.CameraLookAhead = function CameraLookAhead() {
+  this.init();
+};
 SF.STRIKE_REACH = 58;
 SF.STRIKE_ARC = 0.28;
 SF.XP_NEED = [0, 24, 70, 110];
@@ -66,7 +75,8 @@ SF.WHATS_NEW = [
   "Painted battle backdrops for the Saltmere shore and the shipwreck.",
   "Painted battle backdrops for the Highspire road and the Hush ship deck — all 8 battle areas now have real art — plus a clearer Saltmere shipwreck.",
   "New animated art for six Act 1 foes.",
-  "Fights are quicker: when only one foe is left, Attack hits it right away with no extra tap to pick a target."
+  "Fights are quicker: when only one foe is left, foe-aimed actions hit it right away with no extra tap to pick a target.",
+  "Dash is kinder: a tap a moment early still fires, and a dash that comes up just short of a ledge reaches it. The camera now looks a little ahead of where you run (off with reduced motion)."
 ];
 
 SF.WAKE = { x: -50, y: 45 };

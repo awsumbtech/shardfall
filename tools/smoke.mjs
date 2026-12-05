@@ -238,7 +238,7 @@ context.localStorage = {
 };
 vm.createContext(context);
 for (const file of [
-  "js/data.js",
+  "js/data.js", "js/data/field-feel.js", "js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js",
   "js/data/skills.js",
   "js/data/items.js",
   "js/data/party.js",
@@ -491,6 +491,312 @@ while (dash.player.dashT > 0 && stepped < 30) {
 if (!SF.walkable(dash.player.x, dash.player.y)) {
   console.error("simulated dash from the lip did not land", dash.player.x, dash.player.y);
   process.exit(1);
+}
+
+// Act 1 guidance pass (v0.4.43): DashForgiveness and CameraLookAhead.
+// The span is the teach gap. A slightly early or slightly late tap still
+// crosses, a tap just before the dash is ready is kept, and the camera
+// look-ahead is 0 under reduced motion. Values come from SF.FieldFeelData.
+{
+  const feel = SF.game && SF.game.dashForgiveness;
+  const look = SF.game && SF.game.cameraLookAhead;
+  const row = SF.FieldFeelData && SF.FieldFeelData.dash;
+  const camRow = SF.FieldFeelData && SF.FieldFeelData.camera;
+  if (!(feel instanceof SF.DashForgiveness) || !(look instanceof SF.CameraLookAhead)) fail("Game did not build DashForgiveness and CameraLookAhead");
+  if (!row || !camRow) fail("SF.FieldFeelData is missing its dash or camera row");
+  if (!(row.bufferMs >= 100 && row.bufferMs <= 150)) fail("dash buffer " + row.bufferMs + "ms is not 100-150ms");
+  if (!(row.edgeSlackPx > 0) || !(row.cooldownS > 0) || !(row.cooldownPlusS > 0)) fail("dash row is missing slack or cooldowns");
+  if (!(camRow.leadS > 0.2 && camRow.leadS < 0.4) || !(camRow.maxLeadPx > 0 && camRow.maxLeadPx <= 64)) fail("camera look-ahead is not small");
+  for (const file of ["js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js", "js/data/field-feel.js"]) {
+    const src = fs.readFileSync(file, "utf8");
+    if (/\bSF\.[A-Za-z_$][\w$]*\s*(=[^=]|\+=|-=)/.test(src)) fail(file + " assigns on SF");
+    if (/fillRect|strokeRect|\.arc\(|beginPath|Gradient|shadowBlur|globalCompositeOperation|\.filter\s*=/.test(src)) fail(file + " draws in code");
+  }
+  const page = fs.readFileSync("index.html", "utf8");
+  const worker = fs.readFileSync("sw.js", "utf8");
+  for (const file of ["js/data/field-feel.js", "js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js"]) {
+    if (!page.includes('src="' + file + '"')) fail("page omits " + file);
+    if (!worker.includes('"' + file + '"')) fail("precache omits " + file);
+  }
+
+  const y = span.y;
+  let edge = span.x;
+  while (SF.dashLegal(edge + 1, y) && edge < span.x + 400) edge += 1;
+  let lip = edge + 1;
+  while (!SF.dashLegal(lip, y) && lip < edge + 400) lip += 1;
+  const reach = SF.DASH_REACH;
+  if (!(lip - edge > 20 && lip - edge < reach)) fail("teach gap is " + (lip - edge) + "px wide; a base dash must cross it from the lip");
+  const keepDash = SF.consumeDash;
+  const keepMove = SF.readMove;
+  const place = (x, extra) => {
+    const st = freshPlay();
+    Object.assign(st.player, { x, y, px: x, py: y, safeX: Math.min(x, edge), safeY: y, fx: 1, fy: 0 }, extra || {});
+    feel.init();
+    return st;
+  };
+  const runDash = (st, frames) => {
+    let n = 0;
+    while (n < frames) {
+      SF.update(1 / 60);
+      n += 1;
+      if (st.player.dashId > 0 && st.player.dashT <= 0) break;
+    }
+    return st.player;
+  };
+  let taps = 0;
+  const tapOnce = () => {
+    if (taps <= 0) return false;
+    taps -= 1;
+    return true;
+  };
+  SF.consumeDash = tapOnce;
+
+  // Slightly early: 12px before the farthest-back spot a plain dash crosses from.
+  const earlyX = lip - reach - 12;
+  let st = place(earlyX);
+  taps = 1;
+  let pl = runDash(st, 30);
+  if (!(pl.x >= lip && SF.walkable(pl.x, pl.y))) fail("an early dash tap at the teach gap did not cross (" + pl.x.toFixed(1) + ", lip " + lip + ")");
+  if (st.player.hp !== st.player.maxHp) fail("the early teach-gap dash cost heart");
+  const keepSlack = row.edgeSlackPx;
+  row.edgeSlackPx = 0;
+  st = place(earlyX);
+  taps = 1;
+  pl = runDash(st, 30);
+  row.edgeSlackPx = keepSlack;
+  if (pl.x >= lip) fail("the early tap crossed with no edge forgiveness, so the early check proves nothing");
+  if (!SF.walkable(pl.x, pl.y) || st.player.hp !== st.player.maxHp) fail("a short dash at the teach gap did not settle safely on the near lip");
+  // Too early stays short: the stretch is bounded.
+  st = place(lip - reach - keepSlack - 10);
+  taps = 1;
+  pl = runDash(st, 30);
+  if (pl.x >= lip) fail("a dash far too early still crossed the teach gap");
+
+  // Slightly late: run at the lip, keep pushing into the gap, then tap.
+  st = place(edge - 40);
+  SF.readMove = () => ({ x: 1, y: 0 });
+  for (let i = 0; i < 40; i++) SF.update(1 / 60);
+  if (!(st.player.x > edge - 4 && SF.walkable(st.player.x, st.player.y))) fail("walking did not stop at the teach-gap lip (" + st.player.x.toFixed(1) + ")");
+  taps = 1;
+  pl = runDash(st, 30);
+  SF.readMove = keepMove;
+  if (!(pl.x >= lip)) fail("a late dash tap pinned at the teach-gap lip did not cross (" + pl.x.toFixed(1) + ")");
+  // Late while the feet already sink just past the lip.
+  st = place(edge + 3, { fall: 0.06 });
+  taps = 1;
+  pl = runDash(st, 30);
+  if (!(pl.x >= lip && SF.walkable(pl.x, pl.y))) fail("a late dash tap while sinking past the lip did not cross (" + pl.x.toFixed(1) + ")");
+
+  // Buffer: a tap 100ms before the cooldown ends fires when it ends.
+  st = place(edge - 4, { dashCd: 0.1 });
+  taps = 1;
+  SF.update(1 / 60);
+  if (st.player.dashId !== 0) fail("a buffered dash fired while still cooling");
+  pl = runDash(st, 40);
+  if (pl.dashId !== 1 || !(pl.x >= lip)) fail("a dash tap 100ms before ready was eaten (dashId " + pl.dashId + ", x " + pl.x.toFixed(1) + ")");
+  // A tap well before ready is dropped, not fired late.
+  st = place(edge - 4, { dashCd: 0.4 });
+  taps = 1;
+  for (let i = 0; i < 40; i++) SF.update(1 / 60);
+  if (st.player.dashId !== 0) fail("a dash tap 400ms early fired late");
+  const coolText = (st.toast && st.toast.text) || (st.toasts[0] && st.toasts[0].text) || "";
+  if (coolText.indexOf("cooling") < 0) fail("an early dash tap did not say the dash is cooling");
+  SF.consumeDash = keepDash;
+
+  // Camera look-ahead: small, frame-rate independent, 0 under reduced motion.
+  const keepReduce = SF.reduceMotion;
+  SF.reduceMotion = false;
+  const leadAt = (fps) => {
+    look.reset();
+    const p = { x: 1000, y: 300 };
+    let out = look.offset(p, 1 / fps);
+    // 0.2s of walking, before the lead reaches its cap, so the smoothing
+    // itself is what is compared across frame rates.
+    for (let i = 0; i < Math.round(fps * 0.2); i++) {
+      p.x += 150 / fps;
+      out = look.offset(p, 1 / fps);
+    }
+    return out;
+  };
+  const l30 = leadAt(30);
+  const l60 = leadAt(60);
+  const l120 = leadAt(120);
+  if (!(l60.x > 5 && l60.x <= camRow.maxLeadPx + 0.01 && Math.abs(l60.y) < 0.01)) fail("look-ahead while walking is " + l60.x.toFixed(2) + "px");
+  if (Math.abs(l30.x - l120.x) > 0.5) fail("look-ahead depends on frame rate: " + l30.x.toFixed(2) + " vs " + l120.x.toFixed(2));
+  SF.reduceMotion = true;
+  const lr = leadAt(60);
+  if (lr.x !== 0 || lr.y !== 0) fail("look-ahead is not 0 under reduced motion");
+  const camState = freshPlay();
+  Object.assign(camState.player, { x: span.x, y: span.y, px: span.x, py: span.y });
+  look.reset();
+  for (let i = 0; i < 30; i++) {
+    camState.player.x += 2.5;
+    SF.updateCamera(1 / 60);
+  }
+  const hw = (SF.viewW || 640) / 2;
+  const wantX = SF.clamp(camState.player.x, SF.bounds.x + hw, SF.bounds.x + SF.bounds.w - hw);
+  if (Math.abs(camState.camX - wantX) > 0.01) fail("camera led the player under reduced motion (" + camState.camX.toFixed(2) + " vs " + wantX.toFixed(2) + ")");
+  // P2-1: at dash speed the lead hits the cap (camera-look-ahead.js cap path).
+  SF.reduceMotion = false;
+  look.reset();
+  const dashSpeed = SF.DASH_SPEED;
+  if (!(dashSpeed > 500 && dashSpeed < 600)) fail("DASH_SPEED is " + dashSpeed + ", expected ~562");
+  const capP = { x: 1000, y: 300 };
+  let capOut = look.offset(capP, 1 / 60);
+  for (let i = 0; i < 180; i++) {
+    capP.x += dashSpeed / 60;
+    capOut = look.offset(capP, 1 / 60);
+  }
+  const capMag = Math.hypot(capOut.x, capOut.y);
+  if (Math.abs(capMag - camRow.maxLeadPx) > 0.01) {
+    fail("look-ahead at dash speed (" + dashSpeed.toFixed(1) + " px/s) is " + capMag.toFixed(3) + ", cap is " + camRow.maxLeadPx);
+  }
+
+  // P2-2: a jump bigger than teleportPx zeros the lead with no swing, and
+  // standing still decays the lead to 0.
+  look.reset();
+  const jumpP = { x: 1000, y: 300 };
+  look.offset(jumpP, 1 / 60);
+  for (let i = 0; i < 30; i++) {
+    jumpP.x += 150 / 60;
+    look.offset(jumpP, 1 / 60);
+  }
+  if (!(Math.hypot(look.x, look.y) > 5)) fail("look-ahead did not build before the teleport test");
+  jumpP.x += camRow.teleportPx + 1;
+  const afterJump = look.offset(jumpP, 1 / 60);
+  if (afterJump.x !== 0 || afterJump.y !== 0 || look.x !== 0 || look.y !== 0) {
+    fail("look-ahead after a " + (camRow.teleportPx + 1) + "px jump is not 0");
+  }
+  jumpP.x += 150 / 60;
+  const afterJumpWalk = look.offset(jumpP, 1 / 60);
+  if (afterJumpWalk.x < 0 || afterJumpWalk.x > 8) {
+    fail("look-ahead swung after a teleport (" + afterJumpWalk.x.toFixed(2) + ")");
+  }
+  look.reset();
+  const stillP = { x: 1000, y: 300 };
+  look.offset(stillP, 1 / 60);
+  for (let i = 0; i < 30; i++) {
+    stillP.x += 150 / 60;
+    look.offset(stillP, 1 / 60);
+  }
+  if (!(Math.hypot(look.x, look.y) > 5)) fail("look-ahead did not build before the stand-still test");
+  let stillOut;
+  for (let i = 0; i < 120; i++) stillOut = look.offset(stillP, 1 / 60);
+  if (Math.hypot(stillOut.x, stillOut.y) > 0.05) {
+    fail("look-ahead did not decay to 0 while standing (" + stillOut.x.toFixed(3) + ")");
+  }
+
+  // P3-1: leaving a cutscene, reveal, or Cantor camera resets the lead so
+  // the follow cam does not inherit a stale last position.
+  look.reset();
+  const leaveP = camState.player;
+  Object.assign(leaveP, { x: 1000, y: 700, px: 1000, py: 700 });
+  camState.mode = "play";
+  camState.revealPan = null;
+  camState.approach = null;
+  for (let i = 0; i < 30; i++) {
+    leaveP.x += 2.5;
+    SF.updateCamera(1 / 60);
+  }
+  if (!(Math.hypot(look.x, look.y) > 5)) fail("look-ahead did not build before the camera-reset test");
+  const builtLead = { x: look.x, y: look.y, lastX: look.lastX };
+  camState.mode = "cutscene";
+  SF.updateCamera(1 / 60);
+  if (look.x !== 0 || look.y !== 0 || look.lastX != null) {
+    fail("look-ahead was not reset in the cutscene camera branch");
+  }
+  camState.mode = "play";
+  leaveP.x = 1000;
+  leaveP.y = 700;
+  const firstFollow = look.offset(leaveP, 1 / 60);
+  if (firstFollow.x !== 0 || firstFollow.y !== 0) {
+    fail("look-ahead swung on the first follow frame after a cutscene (" + firstFollow.x.toFixed(2) + ")");
+  }
+  camState.mode = "play";
+  look.x = builtLead.x;
+  look.y = builtLead.y;
+  look.lastX = 1000;
+  look.lastY = 700;
+  camState.revealPan = { t: 0, dur: 2 };
+  SF.updateCamera(1 / 60);
+  if (look.x !== 0 || look.lastX != null) fail("look-ahead was not reset in the reveal camera branch");
+  camState.revealPan = null;
+  look.x = builtLead.x;
+  look.y = builtLead.y;
+  look.lastX = 1000;
+  look.lastY = 700;
+  const keepCantor = SF.cantorWorldPos;
+  SF.cantorWorldPos = () => ({ x: 200, y: 200 });
+  camState.approach = { kind: "cantor" };
+  SF.updateCamera(1 / 60);
+  if (look.x !== 0 || look.lastX != null) fail("look-ahead was not reset in the Cantor camera branch");
+  camState.approach = null;
+  SF.cantorWorldPos = keepCantor;
+
+  // P2-3: stale buffer, and the 120 ms buffer edge.
+  if (typeof feel.nowMs !== "function") fail("DashForgiveness.nowMs is not a method");
+  const keepNow = feel.nowMs.bind(feel);
+  let clock = 10000;
+  feel.nowMs = () => clock;
+  feel.init();
+  feel.lastSeenMs = clock;
+  const staleP = { dashCd: 0.05, dashT: 0 };
+  if (feel.ask(staleP, true, 1 / 60) === "go") fail("a buffered dash fired while cooling (stale setup)");
+  if (!(feel.heldMs > 0)) fail("a dash tap inside the buffer was not kept");
+  clock += row.staleMs + 1;
+  staleP.dashCd = 0;
+  const staleAsk = feel.ask(staleP, false, 1 / 60);
+  if (staleAsk === "go" || feel.heldMs !== 0) fail("a buffered dash survived past staleMs (" + staleAsk + ", held " + feel.heldMs + ")");
+  // Just inside the buffer: a tap with wait == bufferMs is kept (not
+  // "cooling") and, through the normal update loop, fires when ready.
+  feel.init();
+  clock = 20000;
+  feel.nowMs = () => clock;
+  const edgeProbe = { dashCd: row.bufferMs / 1000, dashT: 0 };
+  const edgeAsk = feel.ask(edgeProbe, true, 1 / 60);
+  if (edgeAsk === "cooling" || feel.heldMs <= 0) fail("a tap at exactly bufferMs was dropped");
+  feel.init();
+  st = place(edge - 4, { dashCd: row.bufferMs / 1000, dashT: 0 });
+  taps = 1;
+  SF.consumeDash = tapOnce;
+  clock += 1000 / 60;
+  SF.update(1 / 60);
+  if (st.player.dashId !== 0) fail("a tap at exactly bufferMs fired while still cooling");
+  if (!(feel.heldMs > 0)) fail("a tap at exactly bufferMs was not kept after the update frame");
+  SF.consumeDash = () => false;
+  for (let i = 0; i < 12; i++) {
+    clock += 1000 / 60;
+    SF.update(1 / 60);
+  }
+  if (st.player.dashId !== 1) fail("a tap at exactly bufferMs did not fire when the dash was ready (dashId " + st.player.dashId + ")");
+  // Just outside the buffer: one millisecond past bufferMs is dropped.
+  feel.init();
+  clock = 30000;
+  feel.nowMs = () => clock;
+  st = place(edge - 4, { dashCd: row.bufferMs / 1000 + 0.001, dashT: 0 });
+  const outAsk = feel.ask(st.player, true, 1 / 60);
+  if (outAsk !== "cooling" || feel.heldMs !== 0) fail("a tap 1ms past bufferMs was kept (" + outAsk + ")");
+  for (let i = 0; i < 20; i++) {
+    clock += 1000 / 60;
+    SF.update(1 / 60);
+  }
+  if (st.player.dashId !== 0) fail("a tap 1ms past bufferMs fired late");
+  feel.nowMs = keepNow;
+  feel.init();
+  SF.consumeDash = keepDash;
+
+  // applyReach owns the stretched dashT / i-frames (P3-4).
+  if (typeof feel.applyReach !== "function") fail("DashForgiveness.applyReach is missing");
+  const stretch = { iFrames: 0 };
+  feel.applyReach(stretch, 90, 114);
+  if (Math.abs(stretch.dashT - SF.DASH_TIME * (114 / 90)) > 1e-9 || stretch.iFrames !== stretch.dashT || stretch.dashReach !== 114) {
+    fail("applyReach did not grow dashT and i-frames with the stretched reach");
+  }
+
+  SF.reduceMotion = keepReduce;
+  look.reset();
+  console.log("guidance ok: code-world span at y=" + y + " is " + (lip - edge) + "px (live tile strip at y=280 is 73px, tile-collision smoke at y=280 is 60px); early tap " + (edge - (lip - reach - 12)) + "px before the lip crosses; look-ahead 30/60/120fps " +
+    l30.x.toFixed(2) + "/" + l60.x.toFixed(2) + "/" + l120.x.toFixed(2) + "px, dash-speed cap " + capMag.toFixed(2) + "px, reduced 0");
 }
 
 const guide = freshPlay();
@@ -1994,23 +2300,27 @@ SF.Battle.confirmResult();
 if (flee.mode !== "play") fail("flee did not return to the field");
 if ((flee.encounterGrace || 0) < 10) fail("flee did not grant grace steps");
 
-// AUTO_TARGET_SOLE_FOE: one living foe means Attack acts at once; two still ask.
+// AUTO_TARGET_SOLE_FOE: one living foe means foe-aimed actions act at once; two still ask.
 // input.js is a DOM-free file at load time (the pointer binding waits for a
 // document), so it loads here with a silent sound hook.
 SF.DrawDeps = SF.DrawDeps || { sfx: () => null };
 vm.runInContext(fs.readFileSync("js/battle/input.js", "utf8"), context, { filename: "js/battle/input.js" });
-function reachMenu(st) {
-  let n = 0;
-  while (st.battle && st.battle.phase !== "menu") {
-    if (st.battle.phase !== "readout") fail("auto-target setup never reached a menu: " + st.battle.phase);
-    SF.Battle.skipReadout();
-    if (++n > 8) fail("auto-target setup spun");
+const BattleInputTest = {
+  reachMenu: function (st, actorId) {
+    let n = 0;
+    while (st.battle && (st.battle.phase !== "menu" || (actorId && st.battle.actorId !== actorId))) {
+      if (st.battle.phase === "menu") SF.Battle.playerAct({ type: "defend" });
+      else if (st.battle.phase === "readout") SF.Battle.skipReadout();
+      else fail("auto-target setup never reached a menu: " + st.battle.phase);
+      if (++n > 16) fail("auto-target setup spun" + (actorId ? " waiting for " + actorId : ""));
+    }
   }
-}
+};
+if (typeof SF.BattleInput.beginAim !== "function") fail("beginAim is not on SF.BattleInput");
 const solo = freshPlay();
 SF.Battle.instant = false;
 SF.Battle.start("em_brumekin");
-reachMenu(solo);
+BattleInputTest.reachMenu(solo);
 const soloFoe = solo.battle.actors.find((a) => a.side === "foe");
 const soloHp = soloFoe.hp;
 SF.Battle.activate("cmd:attack");
@@ -2019,7 +2329,7 @@ if (!(soloFoe.hp < soloHp)) fail("sole-foe Attack did not hit the foe");
 const pair = freshPlay();
 SF.Battle.instant = false;
 SF.Battle.start("em_wisps");
-reachMenu(pair);
+BattleInputTest.reachMenu(pair);
 SF.Battle.activate("cmd:attack");
 if (pair.battle.phase !== "target") fail("two foes did not ask for a target");
 SF.Battle.activate("foe:" + pair.battle.actors.find((a) => a.side === "foe").id);
@@ -2028,10 +2338,65 @@ SF.BattleFeel.AUTO_TARGET_SOLE_FOE = false;
 const soloOff = freshPlay();
 SF.Battle.instant = false;
 SF.Battle.start("em_brumekin");
-reachMenu(soloOff);
+BattleInputTest.reachMenu(soloOff);
 SF.Battle.activate("cmd:attack");
 if (soloOff.battle.phase !== "target") fail("flag off should ask for a target");
 SF.BattleFeel.AUTO_TARGET_SOLE_FOE = true;
+const allyPrompt = freshPlay();
+SF.Battle.instant = false;
+SF.giveItem("tonic", 1);
+SF.Battle.start("em_brumekin");
+BattleInputTest.reachMenu(allyPrompt);
+SF.Battle.activate("cmd:item");
+SF.Battle.activate("item:tonic");
+if (allyPrompt.battle.phase !== "target" || allyPrompt.battle.aim !== "ally") {
+  fail("ally item did not ask for an ally");
+}
+SF.Battle.cancel();
+if (allyPrompt.battle.phase !== "menu") fail("cancel did not return to the command menu");
+const skillHit = freshPlay();
+SF.Battle.instant = false;
+SF.Battle.start("em_brumekin");
+BattleInputTest.reachMenu(skillHit);
+const skillFoe = skillHit.battle.actors.find((a) => a.side === "foe");
+const skillHp = skillFoe.hp;
+SF.Battle.activate("cmd:skill");
+SF.Battle.activate("skill:shard_bolt");
+if (skillHit.battle.phase === "target") fail("sole-foe skill still asked for a target");
+if (!(skillFoe.hp < skillHp)) fail("sole-foe skill did not hit the foe");
+const itemHit = freshPlay();
+SF.Battle.instant = false;
+SF.giveItem("ember_salt", 1);
+SF.Battle.start("em_brumekin");
+BattleInputTest.reachMenu(itemHit);
+const itemFoe = itemHit.battle.actors.find((a) => a.side === "foe");
+const itemHp = itemFoe.hp;
+SF.Battle.activate("cmd:item");
+SF.Battle.activate("item:ember_salt");
+if (itemHit.battle.phase === "target") fail("sole-foe item still asked for a target");
+if (!(itemFoe.hp < itemHp)) fail("sole-foe item did not hit the foe");
+const cancelMenu = freshPlay();
+SF.Battle.instant = false;
+SF.Battle.start("em_brumekin");
+BattleInputTest.reachMenu(cancelMenu);
+const cancelFoe = cancelMenu.battle.actors.find((a) => a.side === "foe");
+const cancelHp = cancelFoe.hp;
+SF.Battle.activate("cmd:skill");
+if (cancelMenu.battle.phase !== "skills") fail("skill command did not open the list");
+SF.Battle.activate("cancel");
+if (cancelMenu.battle.phase !== "menu") fail("cancel from the skill list did not return to the command menu");
+if (cancelFoe.hp !== cancelHp) fail("cancel from the command menu spent the turn");
+const kestrelTurn = freshPlay();
+SF.Battle.instant = false;
+kestrelTurn.flags.party_kestrel = true;
+SF.Battle.start("em_brumekin");
+BattleInputTest.reachMenu(kestrelTurn, "p-kestrel");
+if (kestrelTurn.battle.actorId !== "p-kestrel") fail("kestrel did not get a turn");
+const kestrelFoe = kestrelTurn.battle.actors.find((a) => a.side === "foe");
+const kestrelHp = kestrelFoe.hp;
+SF.Battle.activate("cmd:attack");
+if (kestrelTurn.battle.phase === "target") fail("kestrel still asked for a target");
+if (!(kestrelFoe.hp < kestrelHp)) fail("kestrel Attack did not hit the foe");
 console.log("auto-target ok");
 
 const levels = freshPlay();
@@ -2603,7 +2968,7 @@ SF.mountIsland("emberhold");
   layout.Art = { battleBg() {}, calm() { return true; } };
   vm.createContext(layout);
   for (const file of [
-    "js/data.js", "js/data/skills.js", "js/data/items.js", "js/data/party.js",
+    "js/data.js", "js/data/field-feel.js", "js/field/dash-forgiveness.js", "js/field/camera-look-ahead.js", "js/data/skills.js", "js/data/items.js", "js/data/party.js",
     "js/data/enemies.js", "js/data/encounters.js", "js/dialogue.js",
     "js/audio.js", "js/music.js", "js/sfx.js", "js/save.js", "js/sim.js",
     "js/battle/events.js", "js/battle/formula.js", "js/battle/state.js",
@@ -5498,7 +5863,13 @@ function runGroundChecks() {
             n += 1;
           }
           const gone = G.dist(occupied.player.x, occupied.player.y, x, y);
-          const allowed = reachOf[mode] + 1;
+          // DashForgiveness may stretch a dash over a gap it already crosses
+          // from the lip, by at most edgeSlackPx. Nothing else goes farther.
+          const stretched = Math.max(reachOf[mode], occupied.player.dashReach || 0);
+          if (stretched > reachOf[mode] + G.FieldFeelData.dash.edgeSlackPx + 0.5) {
+            fail(mode + " dash stretched to " + stretched.toFixed(1) + "px from " + x + "," + y);
+          }
+          const allowed = stretched + 1;
           if (gone > allowed) {
             fail(mode + " dash moved " + gone.toFixed(1) + "px from " + x + "," + y + " (reach " + allowed + ")");
           }
@@ -5511,6 +5882,109 @@ function runGroundChecks() {
     }
   }
   if (sampled < 100) fail("dash reach sample was too small (" + sampled + ")");
+  // Edge forgiveness opens no new route: whenever a dash is stretched, a
+  // plain dash (no stretch) from the near lip on the same line must land on
+  // the same far ground. The starts below are the ones that reached a new
+  // place when the stretch ignored the gap width (scan, v0.4.43): the
+  // Shardstep ledge on Long Step and the rope-bridge gap at Vane's Perch.
+  const lipRow = G.FieldFeelData.dash;
+  const runFrom = (x, y, fx, fy, mode, slack) => {
+    const keep = lipRow.edgeSlackPx;
+    lipRow.edgeSlackPx = slack;
+    occupied.player.shardstep = mode === "plus";
+    occupied.flags.shardstep = mode === "plus";
+    occupied.upgrades = mode === "long" ? { longstep: true } : {};
+    Object.assign(occupied.player, { x, y, px: x, py: y, safeX: x, safeY: y, fx, fy,
+      dashCd: 0, dashT: 0, fall: 0, grappleT: 0, hx: 0, hy: 0, iFrames: 0, hp: 40 });
+    occupied.ghosts = [];
+    occupied.particles = [];
+    const started = G.startDash(occupied.player);
+    const usedReach = occupied.player.dashReach;
+    let n = 0;
+    while (started && occupied.player.dashT > 0 && n < 20) {
+      G.updatePlayer(0.02);
+      n += 1;
+    }
+    lipRow.edgeSlackPx = keep;
+    return started ? { x: occupied.player.x, y: occupied.player.y, reach: usedReach } : null;
+  };
+  const checkNoNewRoute = (label, x, y, fx, fy, mode) => {
+    const got = runFrom(x, y, fx, fy, mode, lipRow.edgeSlackPx);
+    if (!got) fail("no-new-route dash did not start: " + label);
+    if (!(got.reach > reachOf[mode] + 0.5)) return false;
+    let e = 0;
+    while (e < 400 && G.dashLegal(x + fx * (e + 1), y + fy * (e + 1))) e += 1;
+    const sx = x + fx * e;
+    const sy = y + fy * e;
+    const plain = runFrom(sx, sy, fx, fy, mode, 0);
+    // The plain lip dash must get at least as far along the line as the
+    // stretched one landed, so the stretch reached ground it already could.
+    const gotFar = (got.x - x) * fx + (got.y - y) * fy;
+    const plainFar = plain ? (plain.x - x) * fx + (plain.y - y) * fy : -1;
+    if (!plain || plainFar < gotFar - lipRow.landInsetPx - 1) {
+      fail("edge forgiveness opened a new route: " + label + " (stretched to " + got.reach.toFixed(1) + ", plain from the lip lands " +
+        (plain ? plain.x.toFixed(0) + "," + plain.y.toFixed(0) : "nowhere") + ", stretched lands " + got.x.toFixed(0) + "," + got.y.toFixed(0) + ")");
+    }
+    return true;
+  };
+  let stretchedChecks = 0;
+  for (const [label, x, y, a, mode] of [
+    ["scar to the Shardstep ledge", 2132, 968, 0, "long"],
+    ["hill to the hook ledge", 1868, 500, 0, "long"],
+    ["dock to Vane's Perch", 1328, 1304, 4, "long"],
+    ["Vane's Perch to the dock", 1328, 1436, 12, "base"]
+  ]) {
+    if (!G.dashLegal(x, y)) fail("no-new-route start is not ground: " + label);
+    if (checkNoNewRoute(label, x, y, Math.cos(a * Math.PI / 8), Math.sin(a * Math.PI / 8), mode)) stretchedChecks += 1;
+  }
+  for (const mode of ["base", "long", "plus"]) {
+    for (let y = 8; y < map.h * 16; y += 48) {
+      for (let x = 8; x < map.w * 16; x += 48) {
+        if (!G.dashLegal(x, y)) continue;
+        for (let a = 0; a < 16; a++) {
+          if (checkNoNewRoute(mode + " " + x + "," + y + " a" + a, x, y, Math.cos(a * Math.PI / 8), Math.sin(a * Math.PI / 8), mode)) stretchedChecks += 1;
+        }
+      }
+    }
+  }
+  if (stretchedChecks < 5) fail("edge forgiveness sample found only " + stretchedChecks + " stretched dashes");
+  console.log("edge forgiveness: " + stretchedChecks + " stretched dashes, each already crossable from the lip");
+  // The teach gap in the tile world: the broken span east of the lamp.
+  {
+    const ty = 280;
+    let edge = 1900;
+    while (G.dashLegal(edge + 1, ty) && edge < 2100) edge += 1;
+    let lip = edge + 1;
+    while (!G.dashLegal(lip, ty) && lip < edge + 200) lip += 1;
+    const reach = G.DASH_REACH;
+    if (!(lip - edge > 40 && lip - edge < reach)) fail("tile span gap is " + (lip - edge) + "px, not a base-dash gap");
+    const tryFrom = (x0) => {
+      occupied.player.shardstep = false;
+      occupied.flags.shardstep = false;
+      occupied.upgrades = {};
+      Object.assign(occupied.player, { x: x0, y: ty, px: x0, py: ty, safeX: x0, safeY: ty, fx: 1, fy: 0,
+        dashCd: 0, dashT: 0, fall: 0, grappleT: 0, hx: 0, hy: 0, iFrames: 0, hp: 40 });
+      if (!G.startDash(occupied.player)) return null;
+      let n = 0;
+      while (occupied.player.dashT > 0 && n < 20) {
+        G.updatePlayer(0.02);
+        n += 1;
+      }
+      return occupied.player.x;
+    };
+    const early = lip - reach - 12;
+    const landed = tryFrom(early);
+    if (!(landed >= lip)) fail("tile span: a 12px-early dash tap did not cross (" + landed + ", lip " + lip + ")");
+    if (occupied.player.hp !== 40) fail("tile span: the early dash cost heart");
+    const row = G.FieldFeelData.dash;
+    const keepSlack = row.edgeSlackPx;
+    row.edgeSlackPx = 0;
+    const plain = tryFrom(early);
+    row.edgeSlackPx = keepSlack;
+    if (!(plain < edge + 1)) fail("tile span: the early dash crossed without edge forgiveness, so the test proves nothing");
+    if (!G.walkable(plain, ty) || occupied.player.hp !== 40) fail("tile span: a short dash did not settle safely on the near lip");
+    console.log("tile span gap " + (lip - edge) + "px: early tap from " + early + " lands " + landed.toFixed(0) + ", plain lands " + plain.toFixed(0));
+  }
   G.state = keptState;
   G.worldSource = "";
   G.tileMap = null;
