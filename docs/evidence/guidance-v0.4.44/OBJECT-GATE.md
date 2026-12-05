@@ -28,7 +28,7 @@ no `SF.*` assign, so OO-AUDIT stays at 5142. The catalog fills
 
 ## LampRevealBloom (js/field/guidance/lamp-reveal-bloom.js)
 1. Owner object: `LampRevealBloom`, instance `game.lampRevealBloom`.
-2. One job: put GAM's `reveal_bloom` (96x96, one frame, anchor (48,48)) behind the lamp's flame, fading with opacity only, during the reveal pan (the flare Maren's hint arms) and the lighting cutscene (rise, hold, fade from 1.15 s, same moment the lamp lights). It replaces the gold bloom the old lamp drawer painted in code. v1 is a stopgap; a dithered v2 is coming from GAM and will be added beside v1. Lifecycle: as above, `draw(ctx, state)` each frame.
+2. One job: put GAM's `reveal_bloom` (96x96, one frame, anchor (48,48)) behind the lamp's flame, fading with opacity only, during the reveal pan (the flare Maren's hint arms) and the lighting cutscene (rise, hold, fade from 1.15 s, same moment the lamp lights). It replaces the gold bloom the old lamp drawer painted in code. It uses GAM's dithered **v2**; v1 (the opaque-ring stopgap) is kept in the repo beside it, and `ready_glow` stays on v1 (the catalog lets a sheet name its own version). Lifecycle: as above, `draw(ctx, state)` each frame.
 3. Own file + single attach point: the lamp's y-sorted entry in `SF.entityList`, drawn after the glow and before the lamp. Flame cell and timings are in the catalog row `revealBloom`.
 4. Does not change: the reveal pan itself, the camera, the lighting cutscene or its timing, dialogue.
 

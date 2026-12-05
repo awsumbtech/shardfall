@@ -43,9 +43,11 @@
       sheets: {
         // Under the lamp: anchor (32,31) shares the lamp's world anchor.
         ready_glow: { file: "ready_glow.png", cell: [64, 32], frames: 4, fps: 2.5, anchor: [32, 31] },
-        // Behind the lamp head, centred on the flame. v1 is a stopgap of
-        // opaque rings; faded by opacity only, never tinted.
-        reveal_bloom: { file: "reveal_bloom.png", cell: [96, 96], frames: 1, fps: 0, anchor: [48, 48] }
+        // Behind the lamp head, centred on the flame. v2 is the dithered
+        // bloom; v1 (opaque rings, the first stopgap) stays in the repo beside
+        // it. Faded by opacity only, never tinted. A sheet may name its own
+        // version; otherwise it takes the art's.
+        reveal_bloom: { version: "v2", file: "reveal_bloom.png", cell: [96, 96], frames: 1, fps: 0, anchor: [48, 48] }
       }
     },
     interact_glint: {
@@ -153,7 +155,7 @@
     row = art[id];
     for (sheet in row.sheets) {
       if (!Object.prototype.hasOwnProperty.call(row.sheets, sheet)) continue;
-      row.sheets[sheet].path = DIR + id + "/" + row.version + "/" + row.sheets[sheet].file;
+      row.sheets[sheet].path = DIR + id + "/" + (row.sheets[sheet].version || row.version) + "/" + row.sheets[sheet].file;
       precache.push(row.sheets[sheet].path);
     }
   }

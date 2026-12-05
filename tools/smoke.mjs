@@ -7418,7 +7418,7 @@ function runGuidanceLampChecks(G, state) {
         set(t, k, v) { t[k] = v; return true; }
       });
       G.entityList(state).forEach((e) => { try { e.draw(ctx); } catch (err) { /* other layers have no art in this context */ } });
-      return calls.map((c) => c.src).filter((src) => /great_lamp(_fx)?\/v1\//.test(String(src)));
+      return calls.map((c) => c.src).filter((src) => /great_lamp(_fx)?\/v[12]\//.test(String(src)));
     };
     Object.assign(state, { mode: "play", shardsHeld: 5, quest: "gather" });
     state.flags.lampLit = false;
@@ -7444,7 +7444,7 @@ function runGuidanceLampChecks(G, state) {
     G.update(0.8);
     if (!state.flags.lampLit) fail("the lighting did not apply after 1.3 s of cutscene");
     const lit = names2(shots());
-    if (lit.join() !== "great_lamp_fx/v1/reveal_bloom.png,great_lamp/v1/lit_loop.png") fail("the moment it lit the lamp drew " + lit.join(", ") + " (want the bloom behind the lit lamp)");
+    if (lit.join() !== "great_lamp_fx/v2/reveal_bloom.png,great_lamp/v1/lit_loop.png") fail("the moment it lit the lamp drew " + lit.join(", ") + " (want the bloom behind the lit lamp)");
     G.update(1.0);
     const fading = names2(shots());
     if (fading.join() !== lit.join()) fail("the bloom ended too soon: " + fading.join(", "));
@@ -7524,6 +7524,9 @@ function runGuidanceArtChecks() {
   vm.runInContext(fs.readFileSync(dataFile, "utf8"), vm.createContext(dbox), { filename: dataFile });
   const cat = dbox.SF && dbox.SF.FieldFeelData && dbox.SF.FieldFeelData.guidance;
   if (!cat || !cat.art || !Array.isArray(cat.precache)) fail("guidance catalog missing");
+  if (cat.art.great_lamp_fx.sheets.reveal_bloom.path !== "assets/field/guidance/great_lamp_fx/v2/reveal_bloom.png") fail("reveal bloom is not on v2");
+  if (cat.art.great_lamp_fx.sheets.ready_glow.path !== "assets/field/guidance/great_lamp_fx/v1/ready_glow.png") fail("ready glow is not on v1");
+  if (!fs.existsSync("assets/field/guidance/great_lamp_fx/v1/reveal_bloom.png")) fail("reveal bloom v1 was not kept beside v2");
   if (cat.art.breadcrumb_light.version !== "v2") fail("breadcrumb lights are not on v2");
   if (!fs.existsSync("assets/field/guidance/breadcrumb_light/v1/lit.png")) fail("breadcrumb v1 was not kept beside v2");
   const sizes = {};
@@ -7725,7 +7728,7 @@ function runGuidanceArtChecks() {
     c = rec();
     if (!bloom.draw(c)) fail("the bloom did not draw in the reveal flare");
     d = c.calls[0];
-    if (!/great_lamp_fx\/v1\/reveal_bloom\.png$/.test(d.src) || d.dx !== 1616 + 24 - 24 - 48 || d.dy !== 192 + 20 - 111 - 48 || d.dw !== 96 || d.dh !== 96 || Math.abs(d.a - 0.5) > 1e-9) fail("bloom drew wrong: " + JSON.stringify(d));
+    if (!/great_lamp_fx\/v2\/reveal_bloom\.png$/.test(d.src) || d.dx !== 1616 + 24 - 24 - 48 || d.dy !== 192 + 20 - 111 - 48 || d.dw !== 96 || d.dh !== 96 || Math.abs(d.a - 0.5) > 1e-9) fail("bloom drew wrong: " + JSON.stringify(d));
     S.lampFlareAmt = () => 0;
     const L = cat.revealBloom.lighting;
     S.state.mode = "cutscene";
