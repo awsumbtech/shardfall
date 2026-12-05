@@ -65,6 +65,30 @@
     } else if (wantField && typeof console !== "undefined" && console.error) {
       console.error("Game.init: CameraLookAhead is missing");
     }
+    // Act 1 guidance art: the Great Lamp landmark and its two real-art add-ons
+    // (ready glow, reveal bloom), the breadcrumb lights, the dash-edge lips
+    // and the interact glint. Each draws through its
+    // own single attach point (js/draw/entities.js, js/draw.js,
+    // js/draw/effects.js); this only builds them and starts their loads.
+    var wantGuides = !!(window.SF && window.SF.FieldFeelData && window.SF.FieldFeelData.guidance);
+    var guides = [
+      ["guidanceLandmark", "GuidanceLandmark"],
+      ["lampReadyGlow", "LampReadyGlow"],
+      ["lampRevealBloom", "LampRevealBloom"],
+      ["breadcrumbTrail", "BreadcrumbTrail"],
+      ["dashEdge", "DashEdge"],
+      ["interactGlint", "InteractGlint"]
+    ];
+    var g, Guide;
+    for (g = 0; g < guides.length; g++) {
+      Guide = Game[guides[g][1]];
+      if (wantGuides && typeof Guide === "function") {
+        this[guides[g][0]] = new Guide();
+        this[guides[g][0]].loadReady();
+      } else if (wantGuides && typeof console !== "undefined" && console.error) {
+        console.error("Game.init: " + guides[g][1] + " is missing");
+      }
+    }
     return this;
   };
 

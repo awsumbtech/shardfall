@@ -74,7 +74,36 @@ SF.entityList = function (s) {
     if (item.kind === "shard" && SF.state && SF.state.player && SF.dist(SF.state.player.x, SF.state.player.y, item.x, item.y) > 96) return;
     list.push({ y: item.y, draw: function (ctx) { SF.drawPickup(ctx, item, false); } });
   });
-  list.push({ y: SF.LAMP.y, draw: function (ctx) { SF.drawLampCrystal(ctx, lit); } });
+  // GuidanceLandmark attach point: the Great Lamp as real art. The old
+  // lamp draws only while the landmark's art is not loaded.
+  var landmark = SF.game && SF.game.guidanceLandmark;
+  if (landmark) landmark.attach(SF.game);
+  // LampReadyGlow and LampRevealBloom attach points: real-art add-ons that
+  // replace SF.drawLampCrystal's code-drawn ring and bloom. Drawn first, so
+  // they sit under and behind the lamp.
+  var readyGlow = SF.game && SF.game.lampReadyGlow;
+  if (readyGlow) readyGlow.attach(SF.game);
+  var revealBloom = SF.game && SF.game.lampRevealBloom;
+  if (revealBloom) revealBloom.attach(SF.game);
+  list.push({
+    y: SF.LAMP.y,
+    draw: function (ctx) {
+      // Glow and bloom only draw when the landmark is ready, so they never
+      // stack on the old lamp that draws as a fallback.
+      if (landmark && landmark.ready()) {
+        if (readyGlow) readyGlow.draw(ctx, lit);
+        if (revealBloom) revealBloom.draw(ctx);
+        if (landmark.draw(ctx, lit)) return;
+      }
+      SF.drawLampCrystal(ctx, lit);
+    }
+  });
+  // BreadcrumbTrail attach point: the lit route lights, y-sorted here.
+  var trail = SF.game && SF.game.breadcrumbTrail;
+  if (trail) {
+    trail.attach(SF.game);
+    trail.entries(list);
+  }
   SF.NPCS.forEach(function (n) {
     if (SF.npcHidden && SF.npcHidden(n)) return;
     var feet = SF.actorFeet ? SF.actorFeet(n) : null;

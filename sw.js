@@ -3,7 +3,7 @@
 // App-shell cache for https://awsumbtech.github.io/shardfall/ and a local server.
 // Paths are relative to this file so the same worker works at /shardfall/.
 // CACHE is the precache version. A new name drops every older shell.
-var CACHE = "shardfall-v0.4.43";
+var CACHE = "shardfall-v0.4.44";
 
 var SHELL = [
   "index.html",
@@ -23,6 +23,7 @@ var SHELL = [
   "js/data/battle-backdrops.js",
   "js/data/battle-foes.js",
   "js/data/field-feel.js",
+  "js/data/field-guidance.js",
   "js/content/dialogue/emberhold.js",
   "js/content/dialogue/cinderveil.js",
   "js/content/dialogue/act1-scenes.js",
@@ -123,6 +124,13 @@ var SHELL = [
   "js/core/scene-router.js",
   "js/battle/battle-backdrop.js",
   "js/battle/battle-foe-sprite.js",
+  "js/field/guidance/guidance-sheet.js",
+  "js/field/guidance/guidance-landmark.js",
+  "js/field/guidance/lamp-ready-glow.js",
+  "js/field/guidance/lamp-reveal-bloom.js",
+  "js/field/guidance/breadcrumb-trail.js",
+  "js/field/guidance/dash-edge.js",
+  "js/field/guidance/interact-glint.js",
   "assets/ui/choicebox-panel.png",
   "assets/ui/choice-cursor.png"
 ];
@@ -170,6 +178,19 @@ self.addEventListener("install", function (event) {
         if (foeData.precache.length) urls = urls.concat(foeData.precache);
       } catch (err) {
         console.error("sw.js: battle foe catalog failed", err);
+        throw err;
+      }
+      try {
+        // Guidance art urls come from SF.FieldFeelData.guidance, filled by
+        // js/data/field-guidance.js. New guidance art is a catalog row.
+        self.SF = self.SF || {};
+        if (!self.SF.FieldFeelData) self.SF.FieldFeelData = {};
+        importScripts("js/data/field-guidance.js");
+        var guideData = self.SF.FieldFeelData.guidance;
+        if (!guideData || !guideData.precache) throw new Error("field guidance catalog missing precache");
+        if (guideData.precache.length) urls = urls.concat(guideData.precache);
+      } catch (err) {
+        console.error("sw.js: field guidance catalog failed", err);
         throw err;
       }
       return Promise.all(urls.map(function (url) {

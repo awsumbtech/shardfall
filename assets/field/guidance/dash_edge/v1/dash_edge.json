@@ -1,0 +1,37 @@
+{
+ "id": "dash_edge",
+ "version": "v1",
+ "layout": "frames are laid out left to right in one row; frame i is at x = i*cell_w",
+ "anchor_origin": "top-left of one cell, in art pixels, anchor pixel is (x,y)",
+ "world_anchor_note": "first instance at world (1974,280)",
+ "files": {
+  "east.png": {
+   "cell": [
+    32,
+    16
+   ],
+   "frames": 4,
+   "fps": 3,
+   "anchor": [
+    16,
+    8
+   ],
+   "loop": true,
+   "role": "32x16 strip, runs left-right (E-W), 4-frame slow pulse. Anchor is the cell centre (16,8). The lit lip is the top and bottom long edges."
+  },
+  "ns.png": {
+   "cell": [
+    16,
+    32
+   ],
+   "frames": 4,
+   "fps": 3,
+   "anchor": [
+    8,
+    16
+   ],
+   "loop": true,
+   "role": "16x32 strip, runs up-down (N-S), 4-frame slow pulse. Anchor is the cell centre (8,16). The lit lip is the left and right long edges."
+  }
+ }
+}

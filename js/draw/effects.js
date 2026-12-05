@@ -57,6 +57,11 @@ SF.drawFx = function (ctx, s) {
     ny = near.kind === "lamp" ? SF.LAMP.y : near.ref.y;
     if (Math.hypot(nx - s.player.x, ny - s.player.y) < 22) near = null;
   }
+  // InteractGlint attach point: real-art glint over what is in reach. The
+  // ring below stays only while the glint's art is not loaded.
+  var glint = SF.game && SF.game.interactGlint;
+  if (glint) glint.attach(SF.game);
+  if (glint && glint.draw(ctx, near, nx, ny, s.player)) near = null;
   if (near) {
     nx = near.kind === "lamp" ? SF.LAMP.x : near.ref.x;
     ny = near.kind === "lamp" ? SF.LAMP.y : near.ref.y;

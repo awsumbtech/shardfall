@@ -52,6 +52,13 @@ SF.drawField = function () {
   SF.TerrainLayer.draw(ctx, s);
   if (SF.SkyLayer && SF.SkyLayer.hush) SF.SkyLayer.hush(ctx);
   if (SF.drawCinderCracks) SF.drawCinderCracks(ctx);
+  // DashEdge attach point: lit lips on dash edges, on the ground under
+  // everything that stands.
+  var dashEdge = game.dashEdge;
+  if (dashEdge) {
+    dashEdge.attach(game);
+    dashEdge.draw(ctx);
+  }
   SF.EntityLayer.list(s).forEach(function (ent) { ent.draw(ctx); });
   SF.EffectLayer.fx(ctx, s);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

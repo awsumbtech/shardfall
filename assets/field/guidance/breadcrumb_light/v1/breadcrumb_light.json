@@ -1,0 +1,36 @@
+{
+ "id": "breadcrumb_light",
+ "version": "v1",
+ "layout": "frames are laid out left to right in one row; frame i is at x = i*cell_w",
+ "anchor_origin": "top-left of one cell, in art pixels, anchor pixel is (x,y)",
+ "files": {
+  "unlit.png": {
+   "cell": [
+    16,
+    16
+   ],
+   "frames": 1,
+   "fps": 0,
+   "anchor": [
+    8,
+    15
+   ],
+   "loop": false,
+   "role": "unlit ground lantern"
+  },
+  "lit.png": {
+   "cell": [
+    16,
+    16
+   ],
+   "frames": 4,
+   "fps": 5,
+   "anchor": [
+    8,
+    15
+   ],
+   "loop": true,
+   "role": "lit flicker, 4 frames left to right"
+  }
+ }
+}

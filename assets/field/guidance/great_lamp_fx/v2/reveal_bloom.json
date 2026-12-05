@@ -1,0 +1,23 @@
+{
+ "id": "reveal_bloom",
+ "version": "v2",
+ "parent": "great_lamp",
+ "anchor_origin": "top-left of the frame, in art pixels, anchor pixel is (x,y)",
+ "placement": "centre anchor (48,48) is placed over the flame at about (24,20) in great_lamp cell space. Draw this behind the lamp. The game may fade it with opacity only. Prefer v2 over v1.",
+ "files": {
+  "reveal_bloom.png": {
+   "cell": [
+    96,
+    96
+   ],
+   "frames": 1,
+   "fps": 0,
+   "anchor": [
+    48,
+    48
+   ],
+   "loop": false,
+   "role": "soft gold bloom behind the lamp head for the moment it lights. Dense warm-gold core with dithered, irregular edges thinning to transparent."
+  }
+ }
+}

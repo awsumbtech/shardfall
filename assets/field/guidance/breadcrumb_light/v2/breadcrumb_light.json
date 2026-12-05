@@ -1,0 +1,36 @@
+{
+ "id": "breadcrumb_light",
+ "version": "v2",
+ "layout": "frames are laid out left to right in one row; frame i is at x = i*cell_w",
+ "anchor_origin": "top-left of one cell, in art pixels, anchor pixel is (x,y)",
+ "files": {
+  "unlit.png": {
+   "cell": [
+    16,
+    16
+   ],
+   "frames": 1,
+   "fps": 0,
+   "anchor": [
+    8,
+    15
+   ],
+   "loop": false,
+   "role": "unlit ground lantern (byte-identical to v1 unlit.png)"
+  },
+  "lit.png": {
+   "cell": [
+    16,
+    16
+   ],
+   "frames": 4,
+   "fps": 5,
+   "anchor": [
+    8,
+    15
+   ],
+   "loop": true,
+   "role": "calmer lit flicker, 4 frames left to right. Recommended over v1 when the lantern is reused along the route."
+  }
+ }
+}
