@@ -5985,6 +5985,7 @@ function runGroundChecks() {
     if (!G.walkable(plain, ty) || occupied.player.hp !== 40) fail("tile span: a short dash did not settle safely on the near lip");
     console.log("tile span gap " + (lip - edge) + "px: early tap from " + early + " lands " + landed.toFixed(0) + ", plain lands " + plain.toFixed(0));
   }
+  runGuidanceLampChecks(G, occupied);
   G.state = keptState;
   G.worldSource = "";
   G.tileMap = null;
@@ -7378,6 +7379,83 @@ function runOo08Checks() {
   console.log("oo08 ok");
 }
 
+// The real lamp lighting, through SF.entityList and the real Place shards
+// path (SF.tryInteract -> SF.tryLamp -> SF.beginCutscene -> SF.update): the
+// lamp is unlit.png until the lighting applies, then lit_loop.png. `G` is the
+// smoke context in the tile world on Emberhold with `state` as its state.
+function runGuidanceLampChecks(G, state) {
+  const dir = "js/field/guidance/";
+  const load = (file) => vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: file });
+  if (!G.FieldFeelData.guidance) load("js/data/field-guidance.js");
+  if (!G.Game.GuidanceSheet) ["guidance-sheet.js", "guidance-landmark.js", "breadcrumb-trail.js", "dash-edge.js", "interact-glint.js"].forEach((f) => load(dir + f));
+  if (!G.entityList) load("js/draw/entities.js");
+  const cat = G.FieldFeelData.guidance;
+  const keptGame = {};
+  const names = { guidanceLandmark: "GuidanceLandmark", breadcrumbTrail: "BreadcrumbTrail", dashEdge: "DashEdge", interactGlint: "InteractGlint" };
+  const fake = (spec) => ({ complete: true, naturalWidth: spec.cell[0] * spec.frames, naturalHeight: spec.cell[1], src: spec.path });
+  const owners = {};
+  Object.keys(names).forEach((key) => {
+    keptGame[key] = G.game[key];
+    const o = new G.Game[names[key]]();
+    Object.values(o).forEach((v) => {
+      if (v instanceof G.Game.GuidanceSheet) v.setImage(fake(v.spec));
+      if (v && v.constructor === Object && !(v instanceof G.Game.GuidanceSheet)) Object.values(v).forEach((w) => { if (w instanceof G.Game.GuidanceSheet) w.setImage(fake(w.spec)); });
+    });
+    G.game[key] = o;
+    owners[key] = o;
+  });
+  let tNow = 0;
+  Object.values(owners).forEach((o) => { o.clock = () => tNow; });
+  const keptView = [G.viewW, G.viewH, G.viewRect, G.zoom];
+  const keptTimers = state.cut;
+  try {
+    if (G.worldSource !== "tiles" || G.islandId !== "emberhold") fail("lamp lighting check needs the Emberhold tile world");
+    if (G.LAMP.x !== cat.landmark.at.x || G.LAMP.y !== cat.landmark.at.y) fail("the catalog lamp spot " + JSON.stringify(cat.landmark.at) + " is not the tile world's lamp " + JSON.stringify({ x: G.LAMP.x, y: G.LAMP.y }));
+    const shots = () => {
+      const calls = [];
+      const ctx = new Proxy({ globalAlpha: 1 }, {
+        get(t, k) { if (k === "drawImage") return (img, ...a) => calls.push({ src: img && img.src, a }); return k in t ? t[k] : () => ({ addColorStop() {} }); },
+        set(t, k, v) { t[k] = v; return true; }
+      });
+      G.entityList(state).forEach((e) => { try { e.draw(ctx); } catch (err) { /* other layers have no art in this context */ } });
+      return calls.map((c) => c.src).filter((src) => /great_lamp\/v1\//.test(String(src)));
+    };
+    Object.assign(state, { mode: "play", shardsHeld: 5, quest: "gather" });
+    state.flags.lampLit = false;
+    state.cut = null;
+    state.revealPan = null;
+    state.enemies = [];
+    Object.assign(state.player, { x: G.LAMP.x, y: G.LAMP.y + 30, px: G.LAMP.x, py: G.LAMP.y + 30, safeX: G.LAMP.x, safeY: G.LAMP.y + 30, hp: 40, maxHp: 40 });
+    const near = G.nearestInteract();
+    if (!near || near.kind !== "lamp") fail("the lamp is not the nearest interact beside it");
+    if (G.actionFor(state, near).label !== "Place shards") fail("the lamp action is not Place shards with 5 shards");
+    const before = shots();
+    if (before.length !== 1 || !/great_lamp\/v1\/unlit\.png$/.test(before[0])) fail("the lamp before lighting drew " + before.join(", "));
+    G.tryInteract();
+    if (state.mode !== "cutscene") fail("Place shards did not start the lighting cutscene");
+    G.update(0.5);
+    const early = shots();
+    if (state.flags.lampLit || early.length !== 1 || !/unlit\.png$/.test(early[0])) fail("the lamp changed before the lighting applied: " + early.join(", "));
+    G.update(0.8);
+    if (!state.flags.lampLit) fail("the lighting did not apply after 1.3 s of cutscene");
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      tNow = i * 0.25;
+      const now = shots();
+      if (now.length !== 1 || !/lit_loop\.png$/.test(now[0])) fail("the lamp after lighting drew " + now.join(", "));
+      seen.push(Math.floor(tNow * 4) % 4);
+    }
+    if (new Set(seen).size < 4) fail("the lit lamp did not run through its 4 frames");
+    if (state.shardsHeld !== 0 || !state.player.shardstep) fail("the real lighting did not run (shards " + state.shardsHeld + ")");
+    G.update(2.5);
+    if (state.mode !== "play") fail("the cutscene did not hand back to play");
+    console.log("lamp lighting: unlit.png -> Place shards -> cutscene -> lit_loop.png through SF.entityList");
+  } finally {
+    Object.keys(names).forEach((key) => { G.game[key] = keptGame[key]; });
+    state.cut = keptTimers;
+  }
+}
+
 // Act 1 guidance art (v0.4.44): GuidanceLandmark, BreadcrumbTrail, DashEdge
 // and InteractGlint, each one real-art visual in its own file, placed by
 // js/data/field-guidance.js, with one attach point each.
@@ -7697,4 +7775,5 @@ function runGuidanceArtChecks() {
     });
   });
 }
+
 // __END_GUIDANCE__
