@@ -10,7 +10,7 @@
 //   node tools/check-site.mjs --assemble --workflow
 //     Assemble a local _site the same way the Pages workflow does, then check it.
 //   node tools/check-site.mjs --site _site
-//     Inspect an existing _site directory (used in CI after assembly).
+//     Inspect an existing _site directory (used in pages.yml after assembly).
 //   node tools/check-site.mjs --site _site --workflow
 //     Also assert pages.yml still copies assets/ui/, assets/battle/, and
 //     assets/field/ and runs this check.

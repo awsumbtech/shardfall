@@ -3092,6 +3092,57 @@ SF.mountIsland("emberhold");
   if (play.battle._rows.length > play.battle._visible && !play.battle._moreBelow) fail("item list hides rows with no hint");
 }
 
+
+// CI-recorded proof that check-site fails closed when published guidance
+// art is missing. Assembles a temp _site with the same steps as pages.yml,
+// expects a pass, then removes one guidance PNG and expects exit 1 plus a
+// missing assets/field/... path in the output.
+function runCheckSiteFailClosed() {
+  const yaml = fs.readFileSync(".github/workflows/pages.yml", "utf8");
+  if (!/mkdir -p _site\/assets\/field/.test(yaml) || !/cp -r assets\/field\/\. _site\/assets\/field\//.test(yaml)) {
+    fail("pages.yml Assemble site does not copy assets/field/");
+  }
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "shardfall-site-"));
+  try {
+    const assemble = [
+      "mkdir -p \"$DEST\"",
+      "cp index.html sw.js manifest.webmanifest \"$DEST/\"",
+      "cp -r css js icons \"$DEST/\"",
+      "mkdir -p \"$DEST/assets/ui\"",
+      "cp -r assets/ui/. \"$DEST/assets/ui/\"",
+      "mkdir -p \"$DEST/assets/battle\"",
+      "cp -r assets/battle/. \"$DEST/assets/battle/\"",
+      "mkdir -p \"$DEST/assets/field\"",
+      "cp -r assets/field/. \"$DEST/assets/field/\""
+    ].join("\n");
+    const built = spawnSync("bash", ["-lc", assemble], { env: { ...process.env, DEST: dest }, encoding: "utf8" });
+    if (built.status !== 0) fail("pages.yml assemble steps failed: " + ((built.stderr || "") + (built.stdout || "")).trim());
+    const passRun = spawnSync(process.execPath, ["tools/check-site.mjs", "--site", dest], { encoding: "utf8" });
+    const passOut = ((passRun.stdout || "") + (passRun.stderr || "")).trim();
+    if (passRun.status !== 0 || !/check-site: PASS/.test(passOut)) {
+      console.log(passOut);
+      fail("check-site did not pass on a full pages.yml assemble");
+    }
+    console.log("check-site full assemble: PASS (exit " + passRun.status + ")");
+    const missingRel = "assets/field/guidance/great_lamp/v1/unlit.png";
+    fs.rmSync(path.join(dest, missingRel));
+    const failRun = spawnSync(process.execPath, ["tools/check-site.mjs", "--site", dest], { encoding: "utf8" });
+    const failOut = ((failRun.stdout || "") + (failRun.stderr || "")).trim();
+    const missLines = failOut.split("\n").filter((l) => /missing published file assets\/field\//.test(l) || /check-site: FAIL/.test(l));
+    if (failRun.status !== 1 || !missLines.some((l) => /missing published file assets\/field\//.test(l))) {
+      console.log(failOut);
+      fail("check-site did not fail with a missing assets/field/ path after a guidance PNG was removed");
+    }
+    console.log("check-site after removing " + missingRel + ": FAIL (exit " + failRun.status + ")");
+    missLines.forEach((l) => console.log(l));
+    console.log("check-site fail-closed ok");
+  } finally {
+    fs.rmSync(dest, { recursive: true, force: true });
+  }
+}
+
+runCheckSiteFailClosed();
+
 runGroundChecks();
 
 await runAssetChecks();
