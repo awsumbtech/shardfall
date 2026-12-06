@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // Checks a GitHub Pages _site tree:
 //   1. Every assets/ui file the game loads is present and non-empty.
-//   2. Every ready battle-backdrop and battle-foe precache path from the
-//      catalogs is present.
-//   3. Nothing under assets/ other than assets/ui/, assets/battle/, and
-//      assets/atlas/ was published.
+//   2. Every catalog precache path (battle backdrops, battle foes, field
+//      guidance) and every path in the sw.js SHELL list is present.
+//   3. Nothing under assets/ other than assets/ui/, assets/battle/,
+//      assets/field/, and assets/atlas/ was published.
 // Kenmi source art stays private. Atlas files come from the packer, not this tree.
 //
 //   node tools/check-site.mjs --assemble --workflow
 //     Assemble a local _site the same way the Pages workflow does, then check it.
 //   node tools/check-site.mjs --site _site
-//     Inspect an existing _site directory (used in CI after assembly).
+//     Inspect an existing _site directory (used in pages.yml after assembly).
 //   node tools/check-site.mjs --site _site --workflow
-//     Also assert pages.yml still copies assets/ui/ and assets/battle/ and runs this check.
+//     Also assert pages.yml still copies assets/ui/, assets/battle/, and
+//     assets/field/ and runs this check.
 
 import fs from "fs";
 import path from "path";
@@ -24,7 +25,7 @@ const REQUIRED = [
   "assets/ui/choicebox-panel.png",
   "assets/ui/choice-cursor.png"
 ];
-const ALLOWED_ASSET_DIRS = ["assets/ui", "assets/battle", "assets/atlas"];
+const ALLOWED_ASSET_DIRS = ["assets/ui", "assets/battle", "assets/field", "assets/atlas"];
 const ASSET_REF = /(?:["'`])(assets\/ui\/[^"'`\s?]+)/g;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 
@@ -105,6 +106,41 @@ function collectFoePrecache() {
   return list;
 }
 
+function collectGuidancePrecache() {
+  const file = path.join(ROOT, "js/data/field-guidance.js");
+  if (!fs.existsSync(file)) {
+    fail("missing js/data/field-guidance.js");
+    return [];
+  }
+  const box = {};
+  box.window = box;
+  box.self = box;
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(file, "utf8"), box, { filename: file });
+  const data = box.SF && box.SF.FieldFeelData && box.SF.FieldFeelData.guidance;
+  const list = (data && data.precache) || [];
+  if (!Array.isArray(list) || !list.length) {
+    fail("field guidance catalog precache is missing");
+    return [];
+  }
+  return list;
+}
+
+function collectSwShell() {
+  const file = path.join(ROOT, "sw.js");
+  if (!fs.existsSync(file)) {
+    fail("missing sw.js");
+    return [];
+  }
+  const text = fs.readFileSync(file, "utf8");
+  const block = text.match(/\bvar SHELL = \[([\s\S]*?)\];/);
+  if (!block) {
+    fail("sw.js has no SHELL list");
+    return [];
+  }
+  return [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+}
+
 function collectGameUiAssets() {
   const found = new Set(REQUIRED);
   const roots = [
@@ -156,6 +192,14 @@ function assembleSite(dest) {
   }
   fs.mkdirSync(battleDest, { recursive: true });
   fs.cpSync(battleSrc, battleDest, { recursive: true });
+  const fieldSrc = path.join(ROOT, "assets", "field");
+  const fieldDest = path.join(dest, "assets", "field");
+  if (!fs.existsSync(fieldSrc)) {
+    fail("source assets/field/ is missing; cannot assemble the site");
+    return;
+  }
+  fs.mkdirSync(fieldDest, { recursive: true });
+  fs.cpSync(fieldSrc, fieldDest, { recursive: true });
   console.log("check-site: assembled " + dest);
 }
 
@@ -166,7 +210,7 @@ function checkSite(dest) {
     return;
   }
 
-  const needed = collectGameUiAssets().concat(collectBackdropPrecache()).concat(collectFoePrecache());
+  const needed = collectGameUiAssets().concat(collectBackdropPrecache()).concat(collectFoePrecache()).concat(collectGuidancePrecache()).concat(collectSwShell());
   const seen = new Set();
   const unique = needed.filter((rel) => (seen.has(rel) ? false : seen.add(rel)));
   console.log("check-site: published game assets: " + unique.join(", "));
@@ -197,14 +241,14 @@ function checkSite(dest) {
     for (const file of published) {
       const rel = path.relative(site, file).split(path.sep).join("/");
       const allowed = ALLOWED_ASSET_DIRS.some((dir) => rel === dir || rel.startsWith(dir + "/"));
-      if (!allowed) fail("published asset outside assets/ui/, assets/battle/, and assets/atlas/: " + rel);
+      if (!allowed) fail("published asset outside assets/ui/, assets/battle/, assets/field/, and assets/atlas/: " + rel);
     }
     for (const entry of fs.readdirSync(assetsRoot, { withFileTypes: true })) {
       const rel = "assets/" + entry.name;
       if (entry.isDirectory() && !ALLOWED_ASSET_DIRS.includes(rel)) {
-        fail("published asset folder outside assets/ui/, assets/battle/, and assets/atlas/: " + rel);
+        fail("published asset folder outside assets/ui/, assets/battle/, assets/field/, and assets/atlas/: " + rel);
       }
-      if (entry.isFile()) fail("published asset outside assets/ui/, assets/battle/, and assets/atlas/: " + rel);
+      if (entry.isFile()) fail("published asset outside assets/ui/, assets/battle/, assets/field/, and assets/atlas/: " + rel);
     }
   }
 }
@@ -226,14 +270,20 @@ function checkWorkflow() {
   } else {
     console.log("check-site: pages.yml copies assets/battle/");
   }
+  if (!/mkdir -p _site\/assets\/field/.test(yaml) || !/cp -r assets\/field\/\. _site\/assets\/field\//.test(yaml)) {
+    fail("pages.yml Assemble site does not copy assets/field/ into _site/assets/field/");
+  } else {
+    console.log("check-site: pages.yml copies assets/field/");
+  }
   // The copy must not be a broader assets/ copy that would publish Kenmi art.
   const copyLines = yaml.split("\n").filter((line) => /cp\s/.test(line) && /assets/.test(line));
   for (const line of copyLines) {
     if (/assets\/ui/.test(line)) continue;
     if (/assets\/battle/.test(line)) continue;
+    if (/assets\/field/.test(line)) continue;
     if (/assets\/atlas/.test(line)) continue;
     if (/--assets/.test(line)) continue; // packer input, not a site copy
-    fail("pages.yml copies more of assets/ than assets/ui/ and assets/battle/: " + line.trim());
+    fail("pages.yml copies more of assets/ than assets/ui/, assets/battle/, and assets/field/: " + line.trim());
   }
   if (!/node tools\/check-site\.mjs/.test(yaml)) {
     fail("pages.yml does not run tools/check-site.mjs after assembly");

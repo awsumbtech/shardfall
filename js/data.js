@@ -3,7 +3,7 @@
 var SF = window.SF || {};
 window.SF = SF;
 
-SF.VERSION = "0.4.44";
+SF.VERSION = "0.4.45";
 SF.SAVE_KEY = "shardfall.v1";
 SF.MUTE_KEY = "shardfall.mute";
 SF.FLASH_KEY = "shardfall.reduceFlash";
@@ -77,7 +77,8 @@ SF.WHATS_NEW = [
   "New animated art for six Act 1 foes.",
   "Fights are quicker: when only one foe is left, foe-aimed actions hit it right away with no extra tap to pick a target.",
   "Dash is kinder: a tap a moment early still fires, and a dash that comes up just short of a ledge reaches it. The camera now looks a little ahead of where you run (off with reduced motion).",
-  "Emberhold shows the way: the Great Lamp stands tall, small lights line the road to it, the jumpable gap glows at its edge, and a sparkle marks who you can talk to."
+  "Emberhold shows the way: the Great Lamp stands tall, small lights line the road to it, the jumpable gap glows at its edge, and a sparkle marks who you can talk to.",
+  "The lamp, the road lights, the gap glow and the sparkle now show on the live site. They were in the game, but the published pages had left their pictures out."
 ];
 
 SF.WAKE = { x: -50, y: 45 };
